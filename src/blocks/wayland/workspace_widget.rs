@@ -3,7 +3,6 @@ use std::{borrow::Cow, collections::HashMap};
 use chin_tools::AResult;
 use chin_wayland_utils::{WLWorkspace, WLWorkspaceBehaiver, WLWorkspaceId};
 pub use gtk::traits::{BoxExt, LabelExt, StyleContextExt, WidgetExt};
-use log::error;
 
 #[derive(Debug, PartialEq)]
 pub struct WorkspaceWidget {
@@ -48,24 +47,43 @@ impl WorkspaceContainer {
     }
 
     pub fn on_workspace_overwrite(&mut self, workspace: &WLWorkspace) {
-        if workspace
+        let id = *workspace.get_id();
+        let on_this = workspace
             .get_monitor_id()
-            .is_some_and(|n| n == &self.output_name)
-        {
-            if workspace.is_active() {
-                self.current_workspace_id
-                    .replace(workspace.get_id().clone());
+            .is_some_and(|n| n == &self.output_name);
+
+        if !on_this {
+            if self.workspace_widget_map.remove(&id).is_some() {
+                if self.current_workspace_id == Some(id) {
+                    self.current_workspace_id = None;
+                }
+                self.dirty = true;
             }
-            self.workspace_widget_map.insert(
-                workspace.get_id().to_owned(),
-                WorkspaceWidget::new(workspace.clone()),
-            );
-            self.dirty = true
+            return;
         }
+
+        if workspace.is_active() {
+            self.current_workspace_id = Some(id);
+        }
+        self.workspace_widget_map
+            .insert(id, WorkspaceWidget::new(workspace.clone()));
+        self.dirty = true;
     }
 
     pub fn on_workspace_delete(&mut self, id: &WLWorkspaceId) {
         self.workspace_widget_map.remove(id);
+        if self.current_workspace_id.as_ref() == Some(id) {
+            self.current_workspace_id = None;
+        }
+        self.dirty = true;
+    }
+
+    pub fn on_workspaces_replace(&mut self, workspaces: &[WLWorkspace]) {
+        self.workspace_widget_map.clear();
+        self.current_workspace_id = None;
+        for workspace in workspaces {
+            self.on_workspace_overwrite(workspace);
+        }
     }
 
     pub fn update_view(&mut self) {

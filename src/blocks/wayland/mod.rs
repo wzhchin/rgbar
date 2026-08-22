@@ -1,19 +1,43 @@
 pub mod window_widget;
 pub mod workspace_widget;
 
-use chin_wayland_utils::{WLCompositor, WLCompositorBehavier, WLEvent, WLWindowBehaiver};
+use std::time::Duration;
+
+use chin_wayland_utils::{WLCompositor, WLCompositorBehavier, WLEvent};
 
 use crate::blocks::wayland::window_widget::WindowContainer;
 use crate::blocks::wayland::workspace_widget::WorkspaceContainer;
 use crate::datahodler::channel::DualChannel;
+use crate::datahodler::channel::MSender;
 use crate::window::WidgetShareInfo;
 
 use super::Block;
 
 use crate::prelude::*;
-use chin_tools::utils::id_util;
 
 use log::error;
+
+fn emit_wl_events(sender: &MSender<OutEvent>, comp: &WLCompositor, events: Vec<WLEvent>) {
+    let mut dropped = false;
+    for ele in events {
+        match sender.send(OutEvent::WLEvent(ele)) {
+            Ok(Some(_)) => dropped = true,
+            Ok(None) => {}
+            Err(e) => {
+                log::error!("unable to send wl event: {e}");
+                dropped = true;
+            }
+        }
+    }
+    if dropped {
+        log::warn!("wayland event overflow; sending compositor snapshot");
+        for ele in comp.snapshot_events() {
+            if let Err(e) = sender.send(OutEvent::WLEvent(ele)) {
+                log::error!("unable to send snapshot: {e}");
+            }
+        }
+    }
+}
 
 #[derive(Clone)]
 pub enum OutEvent {
@@ -34,16 +58,26 @@ impl Block for WaylandBlock {
     fn run(&mut self) -> AResult<()> {
         let sender = self.dualchannel.get_out_sender();
 
-        std::thread::spawn(move || {
-            let mut comp = WLCompositor::new()?;
-            chin_wayland_utils::niri::event_stream::handle_event_stream(|event| {
-                let events = comp.handle_event(event);
-                if let Some(events) = events {
-                    for ele in events {
-                        sender.send(OutEvent::WLEvent(ele)).unwrap();
-                    }
+        std::thread::spawn(move || loop {
+            let mut comp = match WLCompositor::new() {
+                Ok(c) => c,
+                Err(e) => {
+                    log::error!("niri compositor init failed: {e}");
+                    std::thread::sleep(Duration::from_secs(2));
+                    continue;
                 }
-            })
+            };
+
+            let result = chin_wayland_utils::niri::event_stream::handle_event_stream(|event| {
+                if let Some(events) = comp.handle_event(event) {
+                    emit_wl_events(&sender, &comp, events);
+                }
+            });
+            match result {
+                Ok(()) => log::warn!("niri event-stream ended"),
+                Err(e) => log::error!("niri event-stream: {e}"),
+            }
+            std::thread::sleep(Duration::from_secs(2));
         });
 
         let in_receiver = self.dualchannel.get_in_receiver();
@@ -59,19 +93,19 @@ impl Block for WaylandBlock {
     }
 
     fn widget(&self, share_info: &WidgetShareInfo) -> Widget {
-        let output_name = share_info
-            .plug_name
-            .as_ref()
-            .map_or_else(id_util::generate_uuid, |s| s.to_owned());
-
-        let mut workspace_container = WorkspaceContainer::new(output_name.clone()).unwrap();
-
-        let mut window_container = WindowContainer::new(output_name.clone());
-
         let holder = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
             .build();
         holder.style_context().add_class("wm");
+
+        let Some(output_name) = share_info.plug_name.clone() else {
+            log::error!("no monitor plug name; skipping wayland workspace/window widgets");
+            return holder.upcast();
+        };
+
+        let mut workspace_container = WorkspaceContainer::new(output_name.clone()).unwrap();
+
+        let mut window_container = WindowContainer::new(output_name.clone());
 
         holder.pack_start(&workspace_container.holder, false, false, 0);
 
@@ -95,11 +129,20 @@ impl Block for WaylandBlock {
                                         workspace_container.on_workspace_overwrite(&workspace);
                                         window_container.on_workspace_change(&workspace);
                                     }
+                                    WLEvent::WorkspacesReplace(workspaces) => {
+                                        workspace_container.on_workspaces_replace(&workspaces);
+                                        for workspace in &workspaces {
+                                            window_container.on_workspace_change(workspace);
+                                        }
+                                    }
                                     WLEvent::WindowDelete(id) => {
                                         window_container.on_window_delete(&id);
                                     }
                                     WLEvent::WindowOverwrite(window) => {
                                         window_container.on_window_overwrite(&window);
+                                    }
+                                    WLEvent::WindowsReplace(windows) => {
+                                        window_container.on_windows_replace(&windows);
                                     }
                                     WLEvent::MonitorDelete(_) => {}
                                     WLEvent::MonitorOverwrite(_) => {}
@@ -123,7 +166,7 @@ impl Block for WaylandBlock {
 impl WaylandBlock {
     pub fn new() -> Self {
         Self {
-            dualchannel: DualChannel::new(30),
+            dualchannel: DualChannel::new(256),
         }
     }
 }

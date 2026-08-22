@@ -127,7 +127,7 @@ impl WindowWidget {
 #[derive(Debug)]
 #[allow(dead_code)]
 pub struct WindowContainer {
-    pub workspace_id: WLWorkspaceId,
+    pub workspace_id: Option<WLWorkspaceId>,
     pub widget_map: HashMap<GString, WindowWidget>,
     pub holder: gtk::Box,
     focused_id: Option<WLWindowId>,
@@ -153,7 +153,7 @@ impl WindowContainer {
             dirty: true,
             to_remove: Default::default(),
             output_name,
-            workspace_id: 0,
+            workspace_id: None,
         }
     }
 
@@ -164,7 +164,7 @@ impl WindowContainer {
             self.dirty = self.dirty
                 || window
                     .get_workspace_id()
-                    .is_some_and(|e| e == self.workspace_id);
+                    .is_some_and(|e| self.workspace_id == Some(e));
 
             let dirty = win.update_data(window.clone());
             self.dirty = dirty || self.dirty;
@@ -182,13 +182,25 @@ impl WindowContainer {
         }
     }
 
+    pub fn on_windows_replace(&mut self, windows: &[WLWindow]) {
+        for (_, ww) in self.widget_map.drain() {
+            self.holder.remove(&ww.widget);
+        }
+        self.dirty = true;
+        for window in windows {
+            self.on_window_overwrite(window);
+        }
+    }
+
     pub fn on_workspace_change(&mut self, workspace: &WLWorkspace) {
-        if workspace.is_focused()
-            && workspace
-                .get_monitor_id()
-                .is_some_and(|w| w == &self.output_name)
-        {
-            self.workspace_id = workspace.id;
+        let on_this = workspace
+            .get_monitor_id()
+            .is_some_and(|w| w == &self.output_name);
+        if on_this && workspace.is_active() {
+            self.workspace_id = Some(workspace.id);
+            self.dirty = true;
+        } else if self.workspace_id == Some(workspace.id) && !on_this {
+            self.workspace_id = None;
             self.dirty = true;
         }
     }
@@ -198,9 +210,7 @@ impl WindowContainer {
             .widget_map
             .values_mut()
             .filter(|ww| {
-                ww.window
-                    .get_workspace_id()
-                    .is_some_and(|id| id == self.workspace_id)
+                self.workspace_id.is_some() && ww.window.get_workspace_id() == self.workspace_id
             })
             .collect();
 

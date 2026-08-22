@@ -47,10 +47,17 @@ impl RGBApplication {
             let plug_name = get_monitor_plug_name(&display, monitor_num).map(|e| e.to_string());
 
             if plug_name.is_none() && count < 8 {
+                count += 1;
                 return ControlFlow::Continue;
             }
+            if plug_name.is_none() {
+                log::warn!(
+                    "monitor {}: no plug name after {} retries",
+                    monitor_num,
+                    count
+                );
+            }
 
-            count += 1;
             let monitor_info = MonitorInfo {
                 monitor: monitor.clone(),
                 num: monitor_num,
