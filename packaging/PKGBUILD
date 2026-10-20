@@ -1,0 +1,49 @@
+# Maintainer: chin
+
+pkgname=rgbar
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="System status bar for niri (GTK 3)"
+arch=('x86_64')
+url="https://github.com/wzhchin/rgbar"
+license=('unknown')
+depends=('gtk3' 'gtk-layer-shell' 'libpulse' 'dbus' 'niri')
+makedepends=('cargo' 'git' 'pkgconf')
+optdepends=(
+    'bluez: bluetooth device battery'
+    'networkmanager: active connection name in netspeed'
+    'pipewire-pulse: PulseAudio-compatible volume backend'
+    'pulseaudio: PulseAudio volume backend'
+)
+options=('!debug' '!lto')
+install=rgbar.install
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+# Extra cargo features, comma-separated. Example: ideapad,chinese
+_features=
+
+_cargoenv() {
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_HOME="$srcdir/cargo-home"
+    export CARGO_TARGET_DIR="$srcdir/target"
+    export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix ${srcdir}=/"
+}
+
+prepare() {
+    _cargoenv
+    cd "$pkgname-$pkgver"
+    make fetch
+}
+
+build() {
+    _cargoenv
+    cd "$pkgname-$pkgver"
+    make build PREFIX=/usr CARGOFLAGS="--frozen --release" FEATURES="$_features"
+}
+
+package() {
+    _cargoenv
+    cd "$pkgname-$pkgver"
+    make DESTDIR="$pkgdir" PREFIX=/usr CARGOFLAGS="--frozen --release" FEATURES="$_features" install-bin
+}

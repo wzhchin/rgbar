@@ -16,8 +16,29 @@ A system status bar for niri by Rust and Gtk-3.
 * Build
   #+begin_src shell
   git submodule update --init --recursive
-  cargo run # cargo install --path . 
+  make build
+  sudo make install          # PREFIX=/usr, DESTDIR supported
   #+end_src
-  
+
+  =make help= lists targets.
+
+  Extra Cargo features:
+  #+begin_src shell
+  make build FEATURES=ideapad,chinese
+  #+end_src
+
+  Without Make: =cargo run= or =cargo install --path .=
+
+* Package (Arch Linux)
+  #+begin_src shell
+  make package               # source tarball (submodule included) + makepkg
+  sudo pacman -U packaging/rgbar-*.pkg.tar.zst
+  #+end_src
+
+  PKGBUILD is in =packaging/= so =makepkg= does not clobber =src/=. Do not run =makepkg= from the repo root.
+
+  Extra features: set =_features= in =packaging/PKGBUILD= (for example =ideapad,chinese=), then =make package=.
+
+
 * Credits
   - https://github.com/greshake/i3status-rust
