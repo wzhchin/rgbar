@@ -38,6 +38,7 @@ pub enum StatusName {
     BatteryPowerDisconnected,
     BatteryPowerUnknown,
     BatteryPowerFull,
+    BatteryPowerProfileWarning,
 
     BatteryConservationOn,
     BatteryConservationOff,
@@ -185,6 +186,9 @@ fn load_fixed_status_pixbuf(status_name: StatusName) -> Pixbuf {
         }
         StatusName::BatteryPowerUnknown => {
             include_surface!("battery-disconnected", BASE_SIZE, BASE_SIZE)
+        }
+        StatusName::BatteryPowerProfileWarning => {
+            include_surface!("battery-profile-warning", BASE_SIZE, BASE_SIZE)
         }
         StatusName::BatteryConservationOn => {
             include_surface!("battery-conser", BASE_SIZE, BASE_SIZE)

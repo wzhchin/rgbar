@@ -1,6 +1,6 @@
 use crate::datahodler::channel::DualChannel;
 
-use crate::util::gtk_icon_loader::load_fixed_status_surface;
+use crate::util::gtk_icon_loader::{load_fixed_status_image, load_fixed_status_surface};
 use crate::util::timeutil::second_to_human;
 use crate::window::WidgetShareInfo;
 
@@ -15,13 +15,19 @@ use crate::prelude::*;
 use batdiff::seconds_now;
 use batdiff::BatDiff;
 use chin_tools::AResult;
-use std::sync::{Arc, Mutex};
+use gtk::gio::{self, prelude::DBusProxyExt};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 mod batdiff;
 mod bluetooth;
 mod common;
 #[cfg(feature = "ideapad")]
 mod ideapad;
+
+const POWER_PROFILES_SERVICE: &str = "org.freedesktop.UPower.PowerProfiles";
+const POWER_PROFILES_PATH: &str = "/org/freedesktop/UPower/PowerProfiles";
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum PowerStatus {
@@ -63,7 +69,10 @@ impl BatteryInfo {
 pub enum BatteryOut {
     #[cfg(feature = "ideapad")]
     ConvervationMode(ConvervationMode),
-    BatteryInfo(BatteryInfo),
+    BatteryInfo {
+        info: BatteryInfo,
+        profile_warning: Option<&'static str>,
+    },
     UnknownBatteryInfo,
 }
 
@@ -98,28 +107,47 @@ impl Block for BatteryBlock {
         let sender = self.dualchannel.get_out_sender();
         self.bt_monitor.start();
 
-        timeout_add_seconds(
-            2,
-            clone!(
-                @strong sender =>
-                move || {
-                    match get_battery_info() {
-                        Ok(info) => sender
-                            .send(Self::Out::BatteryInfo(info))
-                            .expect("send battery info message"),
-                        Err(_) => sender
-                            .send(Self::Out::UnknownBatteryInfo)
-                            .expect("send battery info message"),
-                    };
+        let profile_proxy = Arc::new(OnceLock::new());
+        let profile_proxy_ready = profile_proxy.clone();
+        MainContext::ref_thread_default().spawn_local(async move {
+            if let Ok(proxy) = gio::DBusProxy::for_bus_future(
+                gio::BusType::System,
+                gio::DBusProxyFlags::DO_NOT_AUTO_START,
+                None,
+                POWER_PROFILES_SERVICE,
+                POWER_PROFILES_PATH,
+                POWER_PROFILES_SERVICE,
+            )
+            .await
+            {
+                let _ = profile_proxy_ready.set(proxy);
+            }
+        });
 
-                    #[cfg(feature = "ideapad")]
-                    sender
-                        .send(BatteryOut::ConvervationMode(get_conservation_mode()))
-                        .unwrap();
-                    ControlFlow::Continue
+        timeout_add_seconds(2, move || {
+            let message = match get_battery_info() {
+                Ok(info) => {
+                    let active_profile = profile_proxy
+                        .get()
+                        .and_then(|proxy| proxy.cached_property("ActiveProfile"));
+                    let profile_warning = active_profile
+                        .as_ref()
+                        .and_then(|profile| power_profile_warning(info.status, profile.str()?));
+                    Self::Out::BatteryInfo {
+                        info,
+                        profile_warning,
+                    }
                 }
-            ),
-        );
+                Err(_) => Self::Out::UnknownBatteryInfo,
+            };
+            sender.send(message).expect("send battery info message");
+
+            #[cfg(feature = "ideapad")]
+            sender
+                .send(BatteryOut::ConvervationMode(get_conservation_mode()))
+                .unwrap();
+            ControlFlow::Continue
+        });
 
         Ok(())
     }
@@ -131,6 +159,8 @@ impl Block for BatteryBlock {
 
         let percent_icon = gtk::Image::new();
         let power_status_icon = gtk::Image::new();
+        let profile_warning_icon = load_fixed_status_image(StatusName::BatteryPowerProfileWarning);
+        profile_warning_icon.set_no_show_all(true);
         let percent_label = gtk::Label::builder().build();
         let remain_time_label = gtk::Label::builder().build();
 
@@ -139,11 +169,11 @@ impl Block for BatteryBlock {
         remain_time_label.style_context().add_class("battery-label");
 
         #[cfg(feature = "ideapad")]
-        let convervation_icon =
-            gtk_icon_loader::load_fixed_status_image(StatusName::BatteryConservationOff);
+        let convervation_icon = load_fixed_status_image(StatusName::BatteryConservationOff);
 
         holder.pack_start(&percent_icon, false, false, 0);
         holder.pack_start(&power_status_icon, false, false, 0);
+        holder.pack_start(&profile_warning_icon, false, false, 0);
         #[cfg(feature = "ideapad")]
         holder.pack_start(&convervation_icon, false, false, 0);
         holder.pack_start(&percent_label, false, false, 0);
@@ -174,6 +204,8 @@ impl Block for BatteryBlock {
 
         let bt_monitor = self.bt_monitor.clone();
         let current_battery_info = Arc::new(Mutex::new(self.init_bat_info.clone()));
+        let current_profile_warning = Rc::new(Cell::new(None));
+        let tooltip_profile_warning = current_profile_warning.clone();
 
         let current_battery_info_clone = current_battery_info.clone();
         let mut receiver = self.dualchannel.get_out_receiver();
@@ -196,7 +228,12 @@ impl Block for BatteryBlock {
                                     .set_from_surface(load_fixed_status_surface(mapped).as_ref())
                             }
                         }
-                        BatteryOut::BatteryInfo(bi) => {
+                        BatteryOut::BatteryInfo {
+                            info: bi,
+                            profile_warning,
+                        } => {
+                            current_profile_warning.set(profile_warning);
+                            profile_warning_icon.set_visible(profile_warning.is_some());
                             {
                                 let mut info = current_battery_info_clone.lock().unwrap();
                                 *info = bi.clone();
@@ -222,7 +259,10 @@ impl Block for BatteryBlock {
                                 }
                             });
                         }
-                        BatteryOut::UnknownBatteryInfo => {}
+                        BatteryOut::UnknownBatteryInfo => {
+                            current_profile_warning.set(None);
+                            profile_warning_icon.hide();
+                        }
                     }
                 }
             }
@@ -237,6 +277,11 @@ impl Block for BatteryBlock {
             let mut text = format!("{}  {}  {}%", icon, info.name, percent);
             drop(info);
 
+            if let Some(warning) = tooltip_profile_warning.get() {
+                text.push('\n');
+                text.push_str(warning);
+            }
+
             let bt_batteries = bt_monitor_tooltip.get_batteries();
             for bt in &bt_batteries {
                 text.push_str(&format!("\n󰂯  {}  {}%", bt.name, bt.percentage));
@@ -249,6 +294,17 @@ impl Block for BatteryBlock {
 
         holder.upcast()
     }
+}
+
+fn power_profile_warning(status: PowerStatus, active_profile: &str) -> Option<&'static str> {
+    let (expected_profile, warning) = match status {
+        PowerStatus::Discharging => ("power-saver", "On battery: switch to Power Saver"),
+        PowerStatus::Charging | PowerStatus::NotCharging | PowerStatus::Full => {
+            ("performance", "Plugged in: switch to Performance")
+        }
+        PowerStatus::Unknown => return None,
+    };
+    (active_profile != expected_profile).then_some(warning)
 }
 
 fn get_battery_icon(percent: u8) -> &'static str {
@@ -265,5 +321,3 @@ fn get_battery_icon(percent: u8) -> &'static str {
         _ => "󰤾",
     }
 }
-
-
