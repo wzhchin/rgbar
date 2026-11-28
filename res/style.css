@@ -17,33 +17,18 @@ button {
 
 .bar {
   background-color: rgba(230, 230, 230, 0.6);
+  font-family: "Google Sans", "Noto Sans CJK SC", sans-serif;
+  font-size: 13px;
+  font-feature-settings: "tnum";
 }
 
 .chart {
   margin: 0 2px 0 2px;
 }
 
-.f-20 {
-  font-size: 20px;
-}
-
-.f-8 {
-  font-size: 8px;
-}
-
-.f-10 {
-  font-size: 10px;
-}
-
-.p-lr-2 {
-  padding: 0 2px 0 2px;
-}
-
 /* Window Manger Part */
 .wm {
-  font-family: "Google Sans", sans-serif;
-  font-size: 12px;
-  margin: 3px 3px 3px 3px;
+  margin: 3px;
 }
 
 .wss {
@@ -51,8 +36,9 @@ button {
 }
 
 .ws {
-  font-size: 12px;
-  padding: 0 10px 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 0 10px;
   margin: 3px 3px 3px 5px;
   border-radius: 6px;
   color: #fff;
@@ -101,38 +87,49 @@ button {
   color: #222;
   border: 1px solid #686868;
   border-radius: 6px;
-  padding: 2px 5px 2px 5px;
-  margin: 3px 1px 5px 1px;
-  min-height: 26px;
+  padding: 2px 6px;
+  margin: 3px 1px;
+  min-height: 28px;
 }
 
 /* NetSpeed */
-.netspeed-label {
-  font-size: 8px;
-  min-width: 40px;
+.netspeed-chart {
+  font-size: 10px;
+  font-weight: 500;
+  color: #1e1e1e;
 }
 
+/* Audio */
+.audio-label {
+  padding-left: 4px;
+  min-width: 36px;
+}
+
+/* Battery */
 .battery-label {
   padding-left: 5px;
 }
 
-/*CPU*/
-.cpu-util {
-  min-width: 30px;
-  font-size: 8px;
+.battery-remain {
+  font-size: 11px;
+  color: #555;
+  padding-left: 4px;
 }
 
-.cpu-temp {
-  min-width: 35px;
-  font-size: 8px;
+/* CPU & Memory */
+.cpu-chart,
+.mem-chart {
+  font-size: 12px;
+  font-weight: 500;
+  color: #1e1e1e;
 }
 
 /* Temp Monitor */
 .temp-monitor-label {
-  min-width: 28px;
-  font-size: 9px;
+  min-width: 36px;
+  font-size: 12px;
   font-weight: bold;
-  padding: 0 4px;
+  padding: 0 5px;
   border-radius: 4px;
 }
 
@@ -144,11 +141,6 @@ button {
   background-color: #e63900;
 }
 
-.cpu-freq {
-  font-size: 8px;
-}
-
 .time-date {
-  font-size: 12px;
-  min-width: 120px;
+  min-width: 136px;
 }

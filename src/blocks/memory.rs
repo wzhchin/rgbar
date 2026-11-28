@@ -10,13 +10,18 @@ use human_bytes::human_bytes;
 use crate::window::WidgetShareInfo;
 use crate::util::gtk_icon_loader::StatusName;
 use crate::util::{fileutil, gtk_icon_loader};
-use crate::widgets::chart::{Chart, Column};
+use crate::widgets::chart::{Chart, Column, OverlayBackdrop};
 
 use super::Block;
 
 #[derive(Clone)]
 pub enum MemoryOut {
-    MemoryUsedAndCache(usize, usize, usize, usize, usize), // used, cache, total, swap_used, swap_total
+    MemoryUsage {
+        used: usize,
+        total: usize,
+        swap_used: usize,
+        swap_total: usize,
+    },
 }
 
 #[derive(Clone)]
@@ -46,21 +51,20 @@ impl Block for MemoryBlock {
             let mem_state = Memstate::new().unwrap();
 
             let mem_total = mem_state.mem_total * 1024;
-
-            // TODO: possibly remove this as it is confusing to have `mem_total_used` and `mem_used`
-            // htop and such only display equivalent of `mem_used`
-            let mem_used = mem_total - mem_state.mem_available * 1024;
-            let mem_cache = mem_state.pagecache * 1024;
+            let mem_used = mem_total.saturating_sub(mem_state.mem_available * 1024);
 
             let swap_total = mem_state.swap_total * 1024;
             let swap_free = mem_state.swap_free * 1024;
             let swap_cached = mem_state.swap_cached * 1024;
-            let swap_used = swap_total - swap_free - swap_cached;
+            let swap_used = swap_total.saturating_sub(swap_free + swap_cached);
 
             sender
-                .send(MemoryOut::MemoryUsedAndCache(
-                    mem_used, mem_cache, mem_total, swap_used, swap_total,
-                ))
+                .send(MemoryOut::MemoryUsage {
+                    used: mem_used,
+                    total: mem_total,
+                    swap_used,
+                    swap_total,
+                })
                 .unwrap();
 
             ControlFlow::Continue
@@ -79,13 +83,13 @@ impl Block for MemoryBlock {
 
         let mut receiver = self.dualchannel.get_out_receiver();
 
-        let mem_columns = Column::new("mem", 100.0, 30, RGBA::new(0.2, 0.2, 0.2, 0.6));
-        let cache_columns = Column::new("cache", 100.0, 30, RGBA::new(0.5, 0.5, 0.5, 0.6));
+        let mem_columns = Column::new("mem", 100.0, 30, RGBA::new(0.22, 0.36, 0.52, 0.52));
         let chart = Chart::builder()
-            .with_width(30)
+            .with_width(42)
             .with_line_width(1.0)
-            .with_columns(mem_columns.clone())
-            .with_columns(cache_columns.clone());
+            .with_class("mem-chart")
+            .with_overlay_backdrop(OverlayBackdrop::Pill)
+            .with_columns(mem_columns.clone());
         chart.draw_in_seconds(1);
 
         holder.pack_start(&icon, false, false, 0);
@@ -120,9 +124,19 @@ impl Block for MemoryBlock {
             loop {
                 if let Ok(msg) = receiver.recv().await {
                     match msg {
-                        MemoryOut::MemoryUsedAndCache(used, cache, total, swap_used, swap_total) => {
-                            cache_columns.add_value(((cache * 100) / total) as f64);
-                            mem_columns.add_value(((used * 100) / total) as f64);
+                        MemoryOut::MemoryUsage {
+                            used,
+                            total,
+                            swap_used,
+                            swap_total,
+                        } => {
+                            let mem_pct = if total > 0 {
+                                (used as f64 * 100.0) / total as f64
+                            } else {
+                                0.0
+                            };
+                            mem_columns.add_value(mem_pct);
+                            chart.set_overlay_text(Some(format!("{:.0}%", mem_pct)));
                             *tooltip_used.borrow_mut() = (used, total, swap_used, swap_total);
                         }
                     }

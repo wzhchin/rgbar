@@ -1,5 +1,7 @@
 use core::f64;
+use std::cell::RefCell;
 use std::marker::PhantomData;
+use std::rc::Rc;
 
 use crate::prelude::*;
 
@@ -56,12 +58,28 @@ impl<E: Into<f64> + Clone> Column<E> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum OverlayAlign {
+    Center,
+    Right,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum OverlayBackdrop {
+    None,
+    Pill,
+    RightFade,
+}
+
 pub struct Chart<E: Into<f64> + Clone> {
     drawing_area: gtk::DrawingArea,
     line_width: f64,
     phondata: PhantomData<E>,
     pub drawing_box: gtk::Box,
     columns: Vec<Column<E>>,
+    overlay_text: Rc<RefCell<Option<String>>>,
+    overlay_align: OverlayAlign,
+    overlay_backdrop: OverlayBackdrop,
 }
 
 impl<E: Into<f64> + Clone + 'static> Chart<E> {
@@ -82,17 +100,32 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
             phondata: Default::default(),
             drawing_box,
             columns: vec![],
+            overlay_text: Rc::new(RefCell::new(None)),
+            overlay_align: OverlayAlign::Center,
+            overlay_backdrop: OverlayBackdrop::None,
         }
     }
 
     pub fn draw_in_seconds(&self, secs: u32) {
         let columns = self.columns.clone();
         let line_width = self.line_width;
+        let overlay_text = self.overlay_text.clone();
+        let overlay_align = self.overlay_align;
+        let overlay_backdrop = self.overlay_backdrop;
         self.drawing_area.connect_draw(clone!(
             @strong columns,
-            @strong line_width =>
+            @strong line_width,
+            @strong overlay_text =>
             move |da, cr| {
-                Self::draw(&columns, line_width, da, cr);
+                Self::draw(
+                    &columns,
+                    line_width,
+                    overlay_text.borrow().as_deref(),
+                    overlay_align,
+                    overlay_backdrop,
+                    da,
+                    cr,
+                );
                 Propagation::Proceed
             }
         ));
@@ -105,7 +138,20 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
         });
     }
 
-    fn draw(columns: &Vec<Column<E>>, line_width: f64, da: &DrawingArea, cr: &gtk::cairo::Context) {
+    pub fn set_overlay_text(&self, text: Option<String>) {
+        *self.overlay_text.borrow_mut() = text;
+        self.drawing_area.queue_draw();
+    }
+
+    fn draw(
+        columns: &Vec<Column<E>>,
+        line_width: f64,
+        overlay_text: Option<&str>,
+        overlay_align: OverlayAlign,
+        overlay_backdrop: OverlayBackdrop,
+        da: &DrawingArea,
+        cr: &gtk::cairo::Context,
+    ) {
         let alloc = da.allocation();
 
         let alloc_w = alloc.width();
@@ -170,15 +216,18 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
 
                 if i == 0 {
                     cr.move_to(alloc_x, alloc_y);
-                    cr.set_source_rgb(
-                        column.color.red(),
-                        column.color.green(),
-                        column.color.blue(),
-                    );
                 } else {
                     cr.line_to(alloc_x, alloc_y);
                 }
             }
+
+            let stroke_alpha = (column.color.alpha() * 1.7).clamp(0.75, 0.92);
+            cr.set_source_rgba(
+                column.color.red(),
+                column.color.green(),
+                column.color.blue(),
+                stroke_alpha,
+            );
 
             if LineType::Fill == column.line_type {
                 cr.stroke_preserve().unwrap();
@@ -226,6 +275,54 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
 
             prev_alloc_ys.replace(alloc_ys);
         }
+
+        if let Some(text) = overlay_text {
+            const BG_R: f64 = 0.851;
+            const BG_G: f64 = 0.851;
+            const BG_B: f64 = 0.851;
+
+            let layout = da.create_pango_layout(Some(text));
+            let pango_align = match overlay_align {
+                OverlayAlign::Center => gtk::pango::Alignment::Center,
+                OverlayAlign::Right => gtk::pango::Alignment::Right,
+            };
+            layout.set_alignment(pango_align);
+            let (text_w, text_h) = layout.pixel_size();
+            let x = match overlay_align {
+                OverlayAlign::Center => (alloc_w - text_w) as f64 / 2.0,
+                OverlayAlign::Right => (alloc_w - text_w - 2).max(0) as f64,
+            };
+            let y = (alloc_h - text_h) as f64 / 2.0;
+
+            match overlay_backdrop {
+                OverlayBackdrop::None => {}
+                OverlayBackdrop::Pill => {
+                    let pad_x = 2.5;
+                    let pad_y = 0.5;
+                    let rx = (x - pad_x).max(0.0);
+                    let ry = (y - pad_y).max(0.0);
+                    let rw = (text_w as f64 + pad_x * 2.0).min(alloc_w as f64 - rx);
+                    let rh = (text_h as f64 + pad_y * 2.0).min(alloc_h as f64 - ry);
+                    let radius = 3.0_f64.min(rh / 2.0).min(rw / 2.0);
+
+                    draw_rounded_rect(cr, rx, ry, rw, rh, radius);
+                    cr.set_source_rgba(BG_R, BG_G, BG_B, 0.78);
+                    cr.fill().unwrap();
+                }
+                OverlayBackdrop::RightFade => {
+                    let fade_start = (x - 10.0).max(0.0);
+                    let fade_end = (x + 4.0).min(alloc_w as f64);
+                    let grad = gtk::cairo::LinearGradient::new(fade_start, 0.0, fade_end, 0.0);
+                    grad.add_color_stop_rgba(0.0, BG_R, BG_G, BG_B, 0.0);
+                    grad.add_color_stop_rgba(1.0, BG_R, BG_G, BG_B, 0.84);
+                    cr.set_source(&grad).unwrap();
+                    cr.rectangle(fade_start, 0.0, alloc_w as f64 - fade_start, alloc_h as f64);
+                    cr.fill().unwrap();
+                }
+            }
+
+            gtk::render_layout(&da.style_context(), cr, x, y, &layout);
+        }
     }
 
     fn scale(column: &Column<E>) -> (Vec<f64>, f64) {
@@ -261,6 +358,24 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
         self
     }
 
+    pub fn with_class(self, class_name: &str) -> Self {
+        self.drawing_area.style_context().add_class(class_name);
+
+        self
+    }
+
+    pub fn with_overlay_align(mut self, align: OverlayAlign) -> Self {
+        self.overlay_align = align;
+
+        self
+    }
+
+    pub fn with_overlay_backdrop(mut self, backdrop: OverlayBackdrop) -> Self {
+        self.overlay_backdrop = backdrop;
+
+        self
+    }
+
     pub fn with_line_width(mut self, line_width: f64) -> Self {
         self.line_width = line_width;
 
@@ -279,4 +394,14 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
     pub(crate) fn builder() -> Self {
         Self::new()
     }
+}
+
+fn draw_rounded_rect(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    let pi = std::f64::consts::PI;
+    cr.new_sub_path();
+    cr.arc(x + w - r, y + r, r, -pi / 2.0, 0.0);
+    cr.arc(x + w - r, y + h - r, r, 0.0, pi / 2.0);
+    cr.arc(x + r, y + h - r, r, pi / 2.0, pi);
+    cr.arc(x + r, y + r, r, pi, 3.0 * pi / 2.0);
+    cr.close_path();
 }

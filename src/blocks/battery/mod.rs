@@ -163,10 +163,10 @@ impl Block for BatteryBlock {
         profile_warning_icon.set_no_show_all(true);
         let percent_label = gtk::Label::builder().build();
         let remain_time_label = gtk::Label::builder().build();
+        remain_time_label.set_no_show_all(true);
 
-        percent_icon.style_context().add_class("f-20");
         percent_label.style_context().add_class("battery-label");
-        remain_time_label.style_context().add_class("battery-label");
+        remain_time_label.style_context().add_class("battery-remain");
 
         #[cfg(feature = "ideapad")]
         let convervation_icon = load_fixed_status_image(StatusName::BatteryConservationOff);
@@ -254,8 +254,10 @@ impl Block for BatteryBlock {
                                 if let Some(time) = mapped {
                                     remain_time_label
                                         .set_label(&format!("({})", second_to_human(time)));
+                                    remain_time_label.show();
                                 } else {
                                     remain_time_label.set_label("");
+                                    remain_time_label.hide();
                                 }
                             });
                         }

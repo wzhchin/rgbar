@@ -6,7 +6,7 @@ use regex::Regex;
 
 use crate::util::gtk_icon_loader::StatusName;
 use crate::util::{fileutil, gtk_icon_loader};
-use crate::widgets::chart::{BaselineType, Chart, Column};
+use crate::widgets::chart::{BaselineType, Chart, Column, OverlayAlign, OverlayBackdrop};
 use crate::window::WidgetShareInfo;
 
 use super::Block;
@@ -152,11 +152,8 @@ impl Block for NetspeedBlock {
 
         let icon = gtk_icon_loader::load_fixed_status_image(StatusName::WIFI);
 
-        let speed_label: gtk::Label = gtk::Label::builder().hexpand(false).xalign(1.0).build();
-        speed_label.style_context().add_class("netspeed-label");
-
-        let up_color = RGBA::new(0.4, 0.4, 0.3, 0.6);
-        let down_color = RGBA::new(0.3, 0.4, 0.1, 0.6);
+        let up_color = RGBA::new(0.66, 0.42, 0.12, 0.52);
+        let down_color = RGBA::new(0.16, 0.48, 0.34, 0.52);
         let up_columns = Column::new("up", 2_000_000.0, 60, up_color)
             .with_baseline(BaselineType::FixedPercent(0.5))
             .with_height_percent(0.50);
@@ -166,7 +163,10 @@ impl Block for NetspeedBlock {
 
         let chart = Chart::builder()
             .with_line_width(1.0)
-            .with_width(60)
+            .with_width(68)
+            .with_class("netspeed-chart")
+            .with_overlay_align(OverlayAlign::Right)
+            .with_overlay_backdrop(OverlayBackdrop::RightFade)
             .with_columns(down_columns.clone())
             .with_columns(up_columns.clone());
 
@@ -174,7 +174,6 @@ impl Block for NetspeedBlock {
 
         holder.add(&icon);
         holder.add(&chart.drawing_box);
-        holder.add(&speed_label);
 
         holder.set_has_tooltip(true);
         holder.connect_query_tooltip(move |_widget, _x, _y, _keyboard, tooltip| {
@@ -191,9 +190,11 @@ impl Block for NetspeedBlock {
                         NetspeedOut::NetspeedDiff(up, down) => {
                             up_columns.add_value(up);
                             down_columns.add_value(down);
-                            speed_label.set_label(
-                                format!("{}\n{} ", human_bytes(up), human_bytes(down)).as_str(),
-                            );
+                            chart.set_overlay_text(Some(format!(
+                                "{}\n{}",
+                                human_bytes(up),
+                                human_bytes(down)
+                            )));
                         }
                     }
                 }

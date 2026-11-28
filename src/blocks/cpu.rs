@@ -1,4 +1,4 @@
-use std::{fs, str::FromStr, time::Duration};
+use std::{fs, str::FromStr};
 
 use chin_tools::AResult;
 
@@ -6,11 +6,11 @@ use crate::prelude::*;
 use crate::util::gtk_icon_loader::StatusName;
 use crate::{
     util::fileutil,
-    widgets::chart::{Chart, Column},
+    widgets::chart::{Chart, Column, OverlayBackdrop},
 };
 use crate::{util::gtk_icon_loader, window::WidgetShareInfo};
 
-use super::{temp, Block};
+use super::Block;
 
 const CPU_BOOST_PATH: &str = "/sys/devices/system/cpu/cpufreq/boost";
 const CPU_NO_TURBO_PATH: &str = "/sys/devices/system/cpu/intel_pstate/no_turbo";
@@ -23,7 +23,6 @@ pub enum CpuOut {
     Frequencies(Vec<f64>),
     UtilizationAvg(f64, f64),
     Utilizations(Vec<f64>),
-    CpuTemp(f64),
 }
 
 pub struct CpuBlock {
@@ -51,11 +50,6 @@ impl Block for CpuBlock {
             Err(aanyhow!("/proc/stat reported zero cores"))?
         }
 
-        let temp_file = temp::match_type_dir("x86_pkg_temp").map(|mut p| {
-            p.push("temp");
-            p
-        });
-
         let sender = self.dualchannel.get_out_sender();
         timeout_add_seconds_local(1, move || {
             let freqs = read_frequencies().expect("unable to read frequencies");
@@ -78,18 +72,6 @@ impl Block for CpuBlock {
             ControlFlow::Continue
         });
 
-        let sender = self.dualchannel.get_out_sender();
-        timeout_add_local(Duration::from_millis(1600), move || {
-            if let Ok(temp_path) = temp_file.as_ref() {
-                let temp = temp::read_type_temp(temp_path);
-                if let Ok(temp) = temp {
-                    sender.send(CpuOut::CpuTemp(temp)).unwrap();
-                }
-            };
-
-            ControlFlow::Continue
-        });
-
         Ok(())
     }
 
@@ -103,42 +85,20 @@ impl Block for CpuBlock {
 
         let icon = gtk_icon_loader::load_fixed_status_image(StatusName::CPU);
 
-        let right_holder = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .hexpand(true)
-            .build();
-
-        let label_holder = gtk::Box::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .hexpand(true)
-            .vexpand(false)
-            .build();
-
-        let utilization_label = gtk::Label::builder().build();
-        utilization_label.style_context().add_class("cpu-util");
-        let temp_label = gtk::Label::builder().build();
-        temp_label.style_context().add_class("cpu-temp");
-
-        label_holder.pack_start(&utilization_label, false, false, 0);
-
-        label_holder.pack_start(&temp_label, false, false, 0);
-
-        right_holder.pack_start(&label_holder, false, false, 0);
-
-        let user_column = Column::new("cpu_user", 100., 50, RGBA::new(0.4, 0.2, 0.2, 0.6));
-        let system_column = Column::new("cpu_system", 100., 50, RGBA::new(0.7, 0.2, 0.1, 0.6));
+        let user_column = Column::new("cpu_user", 100., 50, RGBA::new(0.72, 0.30, 0.16, 0.50));
+        let system_column = Column::new("cpu_system", 100., 50, RGBA::new(0.68, 0.14, 0.14, 0.58));
 
         let chart = Chart::builder()
-            .with_width(30)
+            .with_width(48)
             .with_line_width(1.)
+            .with_class("cpu-chart")
+            .with_overlay_backdrop(OverlayBackdrop::Pill)
             .with_columns(system_column.clone())
             .with_columns(user_column.clone());
         chart.draw_in_seconds(2);
 
-        right_holder.pack_end(&chart.drawing_box, true, true, 0);
-
         holder.pack_start(&icon, false, false, 0);
-        holder.pack_end(&right_holder, false, false, 0);
+        holder.pack_end(&chart.drawing_box, false, false, 0);
 
         MainContext::ref_thread_default().spawn_local(async move {
             loop {
@@ -148,13 +108,12 @@ impl Block for CpuBlock {
                         CpuOut::UtilizationAvg(user, system) => {
                             system_column.add_value(system * 100.);
                             user_column.add_value(user * 100.);
-                            utilization_label
-                                .set_label(format!("{:.1}%", (system + user) * 100.).as_str());
+                            chart.set_overlay_text(Some(format!(
+                                "{:.1}%",
+                                (system + user) * 100.
+                            )));
                         }
                         CpuOut::Utilizations(_) => {}
-                        CpuOut::CpuTemp(temp) => {
-                            temp_label.set_label(format!("{:.1}C", temp).as_str())
-                        }
                     }
                 }
             }
