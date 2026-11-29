@@ -1,5 +1,12 @@
-use bluer::Session;
-use std::sync::{Arc, Mutex, Weak};
+use gtk::{gio, glib};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::Duration;
+
+type Properties = HashMap<String, glib::Variant>;
+type Interfaces = HashMap<String, Properties>;
+type ManagedObjects = HashMap<glib::variant::ObjectPath, Interfaces>;
 
 #[derive(Debug, Clone)]
 pub struct BluetoothBattery {
@@ -9,98 +16,85 @@ pub struct BluetoothBattery {
 
 #[derive(Clone)]
 pub struct BluetoothBatteryMonitor {
-    batteries: Arc<Mutex<Vec<BluetoothBattery>>>,
+    batteries: Rc<RefCell<Vec<BluetoothBattery>>>,
 }
 
 impl BluetoothBatteryMonitor {
     pub fn new() -> Self {
         Self {
-            batteries: Arc::new(Mutex::new(Vec::new())),
+            batteries: Rc::new(RefCell::new(Vec::new())),
         }
     }
 
     pub fn start(&self) {
-        let batteries = Arc::downgrade(&self.batteries);
+        let batteries = Rc::downgrade(&self.batteries);
 
-        std::thread::spawn(move || {
-            let rt = match tokio::runtime::Runtime::new() {
-                Ok(rt) => rt,
+        glib::MainContext::ref_thread_default().spawn_local(async move {
+            let connection = match gio::bus_get_future(gio::BusType::System).await {
+                Ok(connection) => connection,
                 Err(e) => {
-                    tracing::error!("Failed to create tokio runtime: {}", e);
+                    tracing::error!("Failed to connect to the system bus: {e}");
                     return;
                 }
             };
 
-            rt.block_on(async move {
-                let session = match Session::new().await {
-                    Ok(s) => s,
-                    Err(e) => {
-                        tracing::error!("Failed to create bluetooth session: {}", e);
-                        return;
+            while let Some(cache) = batteries.upgrade() {
+                match Self::read_batteries(&connection).await {
+                    Ok(updated) => {
+                        tracing::info!("Bluetooth batteries updated: {updated:?}");
+                        *cache.borrow_mut() = updated;
                     }
-                };
-
-                loop {
-                    if let Some(batteries_ref) = batteries.upgrade() {
-                        if let Err(e) = Self::refresh_batteries(&session, &batteries_ref).await {
-                            tracing::error!("Error refreshing bluetooth batteries: {}", e);
-                        }
-                    } else {
-                        break;
-                    }
-
-                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                    Err(e) => tracing::error!("Error refreshing bluetooth batteries: {e}"),
                 }
-            });
+                drop(cache);
+                glib::timeout_future(Duration::from_secs(5)).await;
+            }
         });
     }
 
-    async fn refresh_batteries(
-        session: &Session,
-        batteries: &Arc<Mutex<Vec<BluetoothBattery>>>,
-    ) -> Result<(), bluer::Error> {
-        let adapter_names = session.adapter_names().await?;
+    async fn read_batteries(
+        connection: &gio::DBusConnection,
+    ) -> Result<Vec<BluetoothBattery>, glib::Error> {
+        let reply = connection
+            .call_future(
+                Some("org.bluez"),
+                "/",
+                "org.freedesktop.DBus.ObjectManager",
+                "GetManagedObjects",
+                None,
+                None,
+                gio::DBusCallFlags::NONE,
+                3000,
+            )
+            .await?;
+        let (objects,) = reply.get::<(ManagedObjects,)>().ok_or_else(|| {
+            glib::Error::new(
+                gio::IOErrorEnum::InvalidData,
+                "Invalid response from BlueZ GetManagedObjects",
+            )
+        })?;
 
-        let mut all_batteries = Vec::new();
-
-        for adapter_name in adapter_names {
-            let adapter = match session.adapter(&adapter_name) {
-                Ok(a) => a,
-                Err(_) => continue,
-            };
-
-            let device_addresses = match adapter.device_addresses().await {
-                Ok(addrs) => addrs,
-                Err(_) => continue,
-            };
-
-            for addr in device_addresses {
-                let device = match adapter.device(addr) {
-                    Ok(d) => d,
-                    Err(_) => continue,
-                };
-
-                if let Ok(true) = device.is_connected().await {
-                    if let Some(percentage) = device.battery_percentage().await.ok().flatten() {
-                        let name = match device.alias().await {
-                            Ok(alias) => alias,
-                            Err(_) => addr.to_string(),
-                        };
-
-                        all_batteries.push(BluetoothBattery { name, percentage });
-                    }
+        Ok(objects
+            .values()
+            .filter_map(|interfaces| {
+                let device = interfaces.get("org.bluez.Device1")?;
+                if !device.get("Connected")?.get::<bool>()? {
+                    return None;
                 }
-            }
-        }
 
-        let mut batteries_guard = batteries.lock().unwrap();
-        tracing::info!("Bluetooth batteries updated: {:?}", all_batteries);
-        *batteries_guard = all_batteries;
-
-        Ok(())
+                let battery = interfaces.get("org.bluez.Battery1")?;
+                let percentage = battery.get("Percentage")?.get::<u8>()?;
+                let name = device
+                    .get("Alias")
+                    .and_then(glib::Variant::str)
+                    .or_else(|| device.get("Address").and_then(glib::Variant::str))?
+                    .to_owned();
+                Some(BluetoothBattery { name, percentage })
+            })
+            .collect())
     }
 
     pub fn get_batteries(&self) -> Vec<BluetoothBattery> {
-        self.batteries.lock().unwrap().clone()
+        self.batteries.borrow().clone()
     }
 }
