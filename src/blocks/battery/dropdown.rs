@@ -1,5 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::f64::consts::TAU;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -10,8 +11,11 @@ use gtk::glib::{self, VariantDict};
 
 use crate::datahodler::channel::DualChannel;
 use crate::prelude::*;
+use crate::util::gtk_icon_loader::load_fixed_status_surface;
 
 use super::bluetooth::BluetoothBatteryMonitor;
+use super::huawei_wmi::{read_charge_thresholds, CHARGE_THRESHOLDS_PATH};
+use super::ideapad::{get_conservation_mode, ConservationMode};
 use super::store::{BatteryStore, PowerSample, TimeRange};
 use super::{
     power_profile_warning, BatteryIn, BatteryInfo, BatteryOut, PowerStatus, POWER_PROFILES_PATH,
@@ -82,6 +86,7 @@ pub fn build_battery_dropdown(
     bt_monitor: BluetoothBatteryMonitor,
     dualchannel: DualChannel<BatteryOut, BatteryIn>,
     remembered_range: Rc<Cell<TimeRange>>,
+    conservation_mode_path: Option<&Path>,
 ) -> gtk::Widget {
     let root = gtk::Box::new(Orientation::Vertical, 10);
     root.style_context().add_class("battery-dropdown");
@@ -142,7 +147,7 @@ pub fn build_battery_dropdown(
             let profile_row = gtk::Box::new(Orientation::Horizontal, 8);
             profile_row.style_context().add_class("power-profile-row");
 
-            let profile_title = gtk::Label::new(Some("电源模式"));
+            let profile_title = gtk::Label::new(Some("Power Mode"));
             profile_title.set_halign(gtk::Align::Start);
             profile_title
                 .style_context()
@@ -263,6 +268,29 @@ pub fn build_battery_dropdown(
     health_label.set_halign(gtk::Align::Start);
     health_label.style_context().add_class("battery-dropdown-meta");
     footer_box.pack_start(&health_label, false, false, 0);
+
+    let mut conservation_status = conservation_mode_path.map(|path| {
+        let row = gtk::Box::new(Orientation::Horizontal, 6);
+        let icon = gtk::Image::new();
+        let label = gtk::Label::new(None);
+        label.style_context().add_class("battery-dropdown-meta");
+
+        let mode = get_conservation_mode(path);
+        update_conservation_status(&icon, &label, mode);
+
+        row.pack_start(&icon, false, false, 0);
+        row.pack_start(&label, false, false, 0);
+        footer_box.pack_start(&row, false, false, 0);
+        (path.to_path_buf(), icon, label, mode)
+    });
+
+    let charge_thresholds_label = gtk::Label::new(None);
+    charge_thresholds_label.set_halign(gtk::Align::Start);
+    charge_thresholds_label.set_no_show_all(true);
+    charge_thresholds_label
+        .style_context()
+        .add_class("battery-dropdown-meta");
+    footer_box.pack_start(&charge_thresholds_label, false, false, 0);
 
     let warning_label = gtk::Label::new(None);
     warning_label.set_halign(gtk::Align::Start);
@@ -444,6 +472,9 @@ pub fn build_battery_dropdown(
         let profile_buttons_live = profile_buttons.clone();
 
         MainContext::ref_thread_default().spawn_local(async move {
+            let thresholds_file = gio::File::for_path(CHARGE_THRESHOLDS_PATH);
+            update_charge_thresholds(&charge_thresholds_label, &thresholds_file).await;
+
             loop {
                 let msg = match receiver.recv().await {
                     Ok(msg) => msg,
@@ -488,14 +519,44 @@ pub fn build_battery_dropdown(
                             stats_live.set_text(&st.stats_text());
                         }
                         da_live.queue_draw();
+                        continue;
                     }
-                    _ => {}
+                    BatteryOut::UnknownBatteryInfo => {}
                 }
+
+                if let Some((path, icon, label, previous_mode)) = &mut conservation_status {
+                    let mode = get_conservation_mode(path);
+                    if mode != *previous_mode {
+                        update_conservation_status(icon, label, mode);
+                        *previous_mode = mode;
+                    }
+                }
+                update_charge_thresholds(&charge_thresholds_label, &thresholds_file).await;
             }
         });
     }
 
     root.upcast()
+}
+
+async fn update_charge_thresholds(label: &gtk::Label, file: &gio::File) {
+    if let Some((start, stop)) = read_charge_thresholds(file).await {
+        label.set_text(&format!("Charge Thresholds  ·  Start {start}%  ·  Stop {stop}%"));
+        label.show();
+    } else {
+        label.hide();
+    }
+}
+
+fn update_conservation_status(icon: &gtk::Image, label: &gtk::Label, mode: ConservationMode) {
+    let (status, icon_name) = match mode {
+        ConservationMode::On => ("On", Some(StatusName::BatteryConservationOn)),
+        ConservationMode::Off => ("Off", Some(StatusName::BatteryConservationOff)),
+        ConservationMode::Unavailable => ("Unavailable", None),
+    };
+    let surface = icon_name.and_then(load_fixed_status_surface);
+    icon.set_from_surface(surface.as_ref());
+    label.set_text(&format!("Conservation Mode  ·  {status}"));
 }
 
 fn read_available_profiles(proxy: &gio::DBusProxy) -> Vec<String> {
@@ -514,9 +575,9 @@ fn read_available_profiles(proxy: &gio::DBusProxy) -> Vec<String> {
 
 fn profile_display_label(profile: &str) -> &str {
     match profile {
-        "power-saver" => "󰌪 节能",
-        "balanced" => "󰾅 平衡",
-        "performance" => "󰓅 性能",
+        "power-saver" => "Power Saver",
+        "balanced" => "Balanced",
+        "performance" => "Performance",
         other => other,
     }
 }

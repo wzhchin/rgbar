@@ -10,8 +10,8 @@ A system status bar for niri by Rust and Gtk-3.
   - Memory (with Graph)
   - CPU (Temperature, Graph, Frequency)
   - Volume (Pulse, with Scroll/Click Support)
-  - Battery (Ideapad Features)
-  - Date (with Chinese Calendar Support)
+  - Battery (IdeaPad conservation mode and Huawei charge thresholds)
+  - Date (with optional lunar calendar support)
 
 * Build
   #+begin_src shell
@@ -24,7 +24,7 @@ A system status bar for niri by Rust and Gtk-3.
 
   Extra Cargo features:
   #+begin_src shell
-  make build FEATURES=ideapad,chinese
+  make build FEATURES=chinese
   #+end_src
 
   Without Make: =cargo run= or =cargo install --path .=
@@ -37,7 +37,7 @@ A system status bar for niri by Rust and Gtk-3.
 
   PKGBUILD is in =packaging/= so =makepkg= does not clobber =src/=. Do not run =makepkg= from the repo root.
 
-  Extra features: set =_features= in =packaging/PKGBUILD= (for example =ideapad,chinese=), then =make package=.
+  To enable the lunar calendar, set =_features= to =chinese= in =packaging/PKGBUILD=, then run =make package=.
 
 
 * Credits

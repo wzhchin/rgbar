@@ -158,7 +158,7 @@ impl SectionWidgets {
             self.mute_btn.set_sensitive(true);
         } else {
             *self.active_name.borrow_mut() = None;
-            self.active_device_label.set_text("无可用设备");
+            self.active_device_label.set_text("No available device");
             self.percent_label.set_text("--%");
             self.scale.set_sensitive(false);
             self.mute_btn.set_sensitive(false);
@@ -181,7 +181,7 @@ impl SectionWidgets {
         }
 
         if devices.is_empty() {
-            let empty = gtk::Label::new(Some("未检测到设备"));
+            let empty = gtk::Label::new(Some("No devices found"));
             empty.set_halign(gtk::Align::Start);
             empty.style_context().add_class("dropdown-empty-hint");
             self.list_box.pack_start(&empty, false, false, 0);
@@ -279,10 +279,10 @@ pub fn build_audio_dropdown(dualchannel: DualChannel<PulseWM, PulseBM>) -> gtk::
     root.set_width_request(340);
     root.style_context().add_class("audio-dropdown");
 
-    let (out_box, out_widgets) = SectionWidgets::new(DeviceKind::Sink, "输出设备", 150.0);
+    let (out_box, out_widgets) = SectionWidgets::new(DeviceKind::Sink, "Output Devices", 150.0);
     let sep = gtk::Separator::new(Orientation::Horizontal);
     sep.style_context().add_class("dropdown-separator");
-    let (in_box, in_widgets) = SectionWidgets::new(DeviceKind::Source, "输入设备", 100.0);
+    let (in_box, in_widgets) = SectionWidgets::new(DeviceKind::Source, "Input Devices", 100.0);
 
     root.pack_start(&out_box, false, false, 0);
     root.pack_start(&sep, false, false, 0);

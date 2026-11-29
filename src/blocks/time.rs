@@ -4,7 +4,7 @@ use std::rc::Rc;
 use chin_tools::AResult;
 #[cfg(feature = "chinese")]
 use chinese_lunisolar_calendar::LunisolarDate;
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Timelike, Weekday};
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Timelike};
 
 use crate::datahodler::channel::DualChannel;
 use crate::prelude::*;
@@ -19,11 +19,7 @@ pub enum TimeIn {}
 #[derive(Clone)]
 pub enum TimeOut {
     #[cfg(feature = "chinese")]
-    Chinese {
-        year: String,
-        month: String,
-        day: String,
-    },
+    Lunar(String),
     Westen(String, String),
 }
 
@@ -47,22 +43,6 @@ impl TimeBlock {
             now.hour(),
         )
     }
-
-    #[cfg(feature = "chinese")]
-    fn get_chinese_date() -> (String, String, String) {
-        let now: DateTime<Local> = Local::now();
-
-        let date = LunisolarDate::from_date(now);
-
-        match date {
-            Ok(date) => (
-                date.to_lunar_year().to_string(),
-                date.to_lunar_month().to_string(),
-                date.to_lunar_day().to_string(),
-            ),
-            Err(_) => ("Unknown".to_string(), "Error".to_string(), "".into()),
-        }
-    }
 }
 
 impl Block for TimeBlock {
@@ -84,14 +64,9 @@ impl Block for TimeBlock {
             {
                 let oldt = hour.replace(_h);
                 if oldt != _h && _h >= 11 {
-                    let d = Self::get_chinese_date();
-                    sender
-                        .send(TimeOut::Chinese {
-                            year: d.0,
-                            month: d.1,
-                            day: d.2,
-                        })
-                        .unwrap();
+                    let date = format_lunar_date(Local::now().date_naive())
+                        .unwrap_or_else(|| "Lunar date unavailable".into());
+                    sender.send(TimeOut::Lunar(date)).unwrap();
                 }
             }
 
@@ -117,9 +92,8 @@ impl Block for TimeBlock {
                     if let Ok(msg) = mreceiver.recv().await {
                         match msg {
                             #[cfg(feature = "chinese")]
-                            TimeOut::Chinese { year, month, day } => {
-                                let cn_date = format!("{year}年 {month} {day}");
-                                wes_date.set_tooltip_text(Some(cn_date.as_str()));
+                            TimeOut::Lunar(date) => {
+                                wes_date.set_tooltip_text(Some(&date));
                             }
                             TimeOut::Westen(d, t) => {
                                 wes_date.set_label(format!("{} {}", d, t).as_str());
@@ -151,45 +125,52 @@ fn shift_month(year: i32, month: u32, delta: i32) -> (i32, u32) {
     (total.div_euclid(12), (total.rem_euclid(12) + 1) as u32)
 }
 
-fn weekday_cn(weekday: Weekday) -> &'static str {
-    match weekday {
-        Weekday::Mon => "星期一",
-        Weekday::Tue => "星期二",
-        Weekday::Wed => "星期三",
-        Weekday::Thu => "星期四",
-        Weekday::Fri => "星期五",
-        Weekday::Sat => "星期六",
-        Weekday::Sun => "星期日",
-    }
+#[cfg(feature = "chinese")]
+fn format_lunar_date(date: NaiveDate) -> Option<String> {
+    let lunar = LunisolarDate::from_date(date).ok()?;
+    let month = lunar.to_lunar_month();
+    let leap = if month.is_leap_month() {
+        " (leap month)"
+    } else {
+        ""
+    };
+
+    Some(format!(
+        "Lunar {}-{:02}-{:02}{leap}",
+        lunar.to_lunisolar_year().to_u16(),
+        month.to_u8(),
+        lunar.to_lunar_day().to_u8()
+    ))
 }
 
-fn format_date_meta(date: NaiveDate) -> String {
+fn format_date_meta(date: NaiveDate, today: NaiveDate) -> String {
     let iso_week = date.iso_week().week();
-    let day_of_year = date.ordinal();
+    let days = date.signed_duration_since(today).num_days();
+    let count = days.unsigned_abs();
+    let unit = if count == 1 { "day" } else { "days" };
+    let distance = match days {
+        0 => String::from("Today"),
+        1.. => format!("In {count} {unit}"),
+        _ => format!("{count} {unit} ago"),
+    };
+
     #[allow(unused_mut)]
     let mut text = format!(
-        "{}  ·  {}  ·  W{:02}  ·  第 {} 天",
-        date.format("%Y-%m-%d"),
-        weekday_cn(date.weekday()),
-        iso_week,
-        day_of_year
+        "{}  ·  W{iso_week:02}  ·  {distance}",
+        date.format("%Y-%m-%d  ·  %A")
     );
 
     #[cfg(feature = "chinese")]
-    if let Ok(lunar) = LunisolarDate::from_date(date) {
-        text.push_str(&format!(
-            "  ·  {}{}",
-            lunar.to_lunar_month(),
-            lunar.to_lunar_day()
-        ));
+    if let Some(lunar_date) = format_lunar_date(date) {
+        text.push('\n');
+        text.push_str(&lunar_date);
     }
 
     text
 }
 
 fn build_calendar_dropdown(dualchannel: DualChannel<TimeOut, TimeIn>) -> gtk::Widget {
-    let now = Local::now();
-    let today = now.date_naive();
+    let today = Local::now().date_naive();
 
     let state = Rc::new(RefCell::new(CalendarState {
         view_year: today.year(),
@@ -201,40 +182,23 @@ fn build_calendar_dropdown(dualchannel: DualChannel<TimeOut, TimeIn>) -> gtk::Wi
     let root = gtk::Box::new(Orientation::Vertical, 10);
     root.style_context().add_class("cal-dropdown");
 
-    // ── Header: Live Clock + Today's Date ────────────────────────
-    let header = gtk::Box::new(Orientation::Horizontal, 16);
-    header.style_context().add_class("cal-header");
+    // Header with today's date
+    let header = gtk::Box::new(Orientation::Vertical, 1);
 
-    let clock_label = gtk::Label::new(Some(&now.format("%H:%M:%S").to_string()));
-    clock_label.set_halign(gtk::Align::Start);
-    clock_label.set_valign(gtk::Align::Center);
-    clock_label.style_context().add_class("cal-clock");
-
-    let date_col = gtk::Box::new(Orientation::Vertical, 1);
-    date_col.set_valign(gtk::Align::Center);
-
-    let today_main_label = gtk::Label::new(Some(&format!(
-        "{}年{}月{}日",
-        today.year(),
-        today.month(),
-        today.day()
-    )));
-    today_main_label.set_halign(gtk::Align::End);
+    let today_main_label = gtk::Label::new(Some(&today.format("%Y-%m-%d").to_string()));
+    today_main_label.set_halign(gtk::Align::Start);
     today_main_label.style_context().add_class("cal-date-main");
 
     let today_sub_label = gtk::Label::new(Some(&format!(
         "{}  ·  W{:02}",
-        weekday_cn(today.weekday()),
+        today.format("%A"),
         today.iso_week().week()
     )));
-    today_sub_label.set_halign(gtk::Align::End);
+    today_sub_label.set_halign(gtk::Align::Start);
     today_sub_label.style_context().add_class("cal-date-sub");
 
-    date_col.pack_start(&today_main_label, false, false, 0);
-    date_col.pack_start(&today_sub_label, false, false, 0);
-
-    header.pack_start(&clock_label, true, true, 0);
-    header.pack_end(&date_col, false, false, 0);
+    header.pack_start(&today_main_label, false, false, 0);
+    header.pack_start(&today_sub_label, false, false, 0);
     root.pack_start(&header, false, false, 0);
 
     let sep_top = gtk::Separator::new(Orientation::Horizontal);
@@ -246,13 +210,15 @@ fn build_calendar_dropdown(dualchannel: DualChannel<TimeOut, TimeIn>) -> gtk::Wi
     nav_row.style_context().add_class("cal-nav");
 
     let month_label = gtk::Label::new(None);
-    month_label.set_halign(gtk::Align::Start);
+    month_label.set_xalign(0.0);
+    month_label.set_ellipsize(EllipsizeMode::End);
+    month_label.set_max_width_chars(1);
     month_label.style_context().add_class("cal-month-title");
 
     let prev_btn = gtk::Button::with_label("‹");
     prev_btn.style_context().add_class("cal-nav-btn");
 
-    let today_btn = gtk::Button::with_label("今天");
+    let today_btn = gtk::Button::with_label("Today");
     today_btn.style_context().add_class("cal-today-btn");
 
     let next_btn = gtk::Button::with_label("›");
@@ -274,11 +240,11 @@ fn build_calendar_dropdown(dualchannel: DualChannel<TimeOut, TimeIn>) -> gtk::Wi
     grid.set_column_homogeneous(false);
     grid.style_context().add_class("cal-grid");
 
-    let week_hdr = gtk::Label::new(Some("周"));
+    let week_hdr = gtk::Label::new(Some("Week"));
     week_hdr.style_context().add_class("cal-weeknum-header");
     grid.attach(&week_hdr, 0, 0, 1, 1);
 
-    let weekday_headers = ["一", "二", "三", "四", "五", "六", "日"];
+    let weekday_headers = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     for (col, title) in weekday_headers.iter().enumerate() {
         let lbl = gtk::Label::new(Some(title));
         lbl.style_context().add_class("cal-weekday");
@@ -317,7 +283,11 @@ fn build_calendar_dropdown(dualchannel: DualChannel<TimeOut, TimeIn>) -> gtk::Wi
     root.pack_start(&sep_bottom, false, false, 0);
 
     let footer_label = gtk::Label::new(None);
-    footer_label.set_halign(gtk::Align::Start);
+    footer_label.set_xalign(0.0);
+    footer_label.set_line_wrap(true);
+    footer_label.set_line_wrap_mode(WrapMode::WordChar);
+    // Let the grid determine the width and wrap longer date details within it.
+    footer_label.set_max_width_chars(1);
     footer_label.style_context().add_class("cal-footer");
     root.pack_start(&footer_label, false, false, 0);
 
@@ -334,12 +304,12 @@ fn build_calendar_dropdown(dualchannel: DualChannel<TimeOut, TimeIn>) -> gtk::Wi
 
         Rc::new(move || {
             let st = state.borrow();
-            month_label.set_text(&format!("{} 年 {:02} 月", st.view_year, st.view_month));
-            footer_label.set_text(&format_date_meta(st.selected));
+            footer_label.set_text(&format_date_meta(st.selected, st.today));
 
             let Some(first_day) = NaiveDate::from_ymd_opt(st.view_year, st.view_month, 1) else {
                 return;
             };
+            month_label.set_text(&first_day.format("%B %Y").to_string());
             let leading = first_day.weekday().num_days_from_monday() as i64;
             let grid_start = first_day - Duration::days(leading);
 
@@ -490,7 +460,7 @@ fn build_calendar_dropdown(dualchannel: DualChannel<TimeOut, TimeIn>) -> gtk::Wi
         });
     }
 
-    // ── Live Clock Update While Open ─────────────────────────────
+    // Refresh today's date at midnight while the calendar is open.
     let alive = Rc::new(Cell::new(true));
     {
         let alive_destroy = alive.clone();
@@ -516,8 +486,7 @@ fn build_calendar_dropdown(dualchannel: DualChannel<TimeOut, TimeIn>) -> gtk::Wi
                     break;
                 }
                 match msg {
-                    TimeOut::Westen(_, time_str) => {
-                        clock_label.set_text(&time_str);
+                    TimeOut::Westen(..) => {
                         let cur_today = Local::now().date_naive();
                         let day_changed = {
                             let mut st = state_live.borrow_mut();
@@ -529,22 +498,17 @@ fn build_calendar_dropdown(dualchannel: DualChannel<TimeOut, TimeIn>) -> gtk::Wi
                             }
                         };
                         if day_changed {
-                            today_main_label.set_text(&format!(
-                                "{}年{}月{}日",
-                                cur_today.year(),
-                                cur_today.month(),
-                                cur_today.day()
-                            ));
+                            today_main_label.set_text(&cur_today.format("%Y-%m-%d").to_string());
                             today_sub_label.set_text(&format!(
                                 "{}  ·  W{:02}",
-                                weekday_cn(cur_today.weekday()),
+                                cur_today.format("%A"),
                                 cur_today.iso_week().week()
                             ));
                             render_live();
                         }
                     }
                     #[cfg(feature = "chinese")]
-                    TimeOut::Chinese { .. } => {}
+                    TimeOut::Lunar(_) => {}
                 }
             }
         });
@@ -556,6 +520,37 @@ fn build_calendar_dropdown(dualchannel: DualChannel<TimeOut, TimeIn>) -> gtk::Wi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shows_how_many_days_the_selected_date_is_from_today() {
+        let today = NaiveDate::from_ymd_opt(2024, 3, 1).unwrap();
+        let cases = [
+            (2, 27, "3 days ago"),
+            (2, 29, "1 day ago"),
+            (3, 1, "Today"),
+            (3, 2, "In 1 day"),
+            (3, 3, "In 2 days"),
+        ];
+
+        for (month, day, expected) in cases {
+            let selected = NaiveDate::from_ymd_opt(2024, month, day).unwrap();
+            let text = format_date_meta(selected, today);
+            assert!(text.lines().next().unwrap().ends_with(expected), "{text}");
+        }
+    }
+
+    #[cfg(feature = "chinese")]
+    #[test]
+    fn formats_lunar_dates_in_english() {
+        let new_year = NaiveDate::from_ymd_opt(2024, 2, 10).unwrap();
+        let leap_month = NaiveDate::from_ymd_opt(2023, 3, 22).unwrap();
+
+        assert_eq!(
+            format_lunar_date(new_year).as_deref(),
+            Some("Lunar 2024-01-01")
+        );
+        assert!(format_date_meta(leap_month, new_year).ends_with("Lunar 2023-02-01 (leap month)"));
+    }
 
     #[test]
     fn shift_month_wraps_across_years() {

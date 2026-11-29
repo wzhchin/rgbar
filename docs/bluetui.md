@@ -1,30 +1,28 @@
-# bluetui 蓝牙设备电量获取实现分析
+# How bluetui reads Bluetooth battery levels
 
-## 项目概述
+## Project overview
 
-- **仓库**: https://github.com/pythops/bluetui
-- **语言**: Rust
-- **功能**: Linux 下的蓝牙管理 TUI 工具
+bluetui is a terminal interface for managing Bluetooth on Linux, written in Rust. [Source repository](https://github.com/pythops/bluetui)
 
-## 核心依赖
+## Dependencies
 
 ```toml
 bluer = { version = "0.17", features = ["full"] }
 libdbus-sys = { version = "0.2", features = ["vendored"] }
 ```
 
-## 电量获取实现
+## Reading battery levels
 
-### 关键代码位置
+### Source file
 
 `src/bluetooth.rs`
 
-### 实现方式
+### Implementation
 
-bluetui 使用 `bluer` 库与 BlueZ（Linux 蓝牙协议栈）通过 D-Bus 通信来获取设备电量。
+bluetui uses `bluer` to read battery levels over D-Bus from BlueZ, the Linux Bluetooth stack.
 
 ```rust
-// Device 结构体定义
+// Device definition
 #[derive(Debug, Clone)]
 pub struct Device {
     device: BTDevice,
@@ -35,10 +33,10 @@ pub struct Device {
     pub is_favorite: bool,
     pub is_trusted: bool,
     pub is_connected: bool,
-    pub battery_percentage: Option<u8>,  // 电量百分比
+    pub battery_percentage: Option<u8>,
 }
 
-// 获取所有设备时的电量读取
+// Read battery levels when listing devices.
 pub async fn get_all_devices(
     adapter: &Adapter,
     favorite_devices: &[Address],
@@ -47,7 +45,7 @@ pub async fn get_all_devices(
     for addr in connected_devices_addresses {
         let device = adapter.device(addr)?;
         
-        // 通过 bluer 库的 API 获取电量
+        // Read the battery percentage through bluer.
         let battery_percentage = device.battery_percentage().await?;
         
         // ...
@@ -55,9 +53,9 @@ pub async fn get_all_devices(
 }
 ```
 
-### 电量显示逻辑
+### Battery display
 
-`src/app.rs` 中根据电量百分比显示不同的 Nerd Font 图标：
+`src/app.rs` picks a Nerd Font icon based on the battery percentage.
 
 ```rust
 {
@@ -80,19 +78,15 @@ pub async fn get_all_devices(
 }
 ```
 
-## 技术要点
+## Technical details
 
-1. **bluer 库**: Rust 的 BlueZ 绑定库，提供异步 API
-   - 文档: https://docs.rs/bluer/
-   - 通过 D-Bus 与 BlueZ 通信
+1. The `bluer` crate provides asynchronous Rust bindings for BlueZ over D-Bus. [API documentation](https://docs.rs/bluer/)
 
-2. **BlueZ Battery API**: BlueZ 通过 `org.bluez.Battery1` 接口暴露设备电量
-   - 只有支持 GATT Battery Service 的设备才能报告电量
-   - 需要设备已连接才能获取电量
+2. BlueZ exposes battery levels through the `org.bluez.Battery1` interface. The device must be connected, and GATT devices report their battery level through the Battery Service.
 
-3. **刷新机制**: 应用每秒通过 `tick()` 方法刷新设备状态
+3. The app refreshes device status every second through `tick()`.
 
-## 参考
+## References
 
-- BlueZ D-Bus Battery API: https://github.com/bluez/bluez/blob/master/doc/battery-api.txt
-- bluer crate: https://crates.io/crates/bluer
+- [BlueZ D-Bus Battery API](https://github.com/bluez/bluez/blob/master/doc/battery-api.txt)
+- [`bluer` crate](https://crates.io/crates/bluer)

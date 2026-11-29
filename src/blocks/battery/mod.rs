@@ -8,8 +8,7 @@ use crate::window::WidgetShareInfo;
 use self::bluetooth::BluetoothBatteryMonitor;
 use self::common::get_battery_info;
 use self::dropdown::build_battery_dropdown;
-#[cfg(feature = "ideapad")]
-use self::ideapad::{get_conservation_mode, ConvervationMode};
+use self::ideapad::detect_conservation_mode_path;
 use self::store::{BatteryStore, PowerSample, TimeRange};
 
 use super::Block;
@@ -21,6 +20,7 @@ use chin_tools::AResult;
 use chrono::Utc;
 use gtk::gio::{self, prelude::DBusProxyExt};
 use std::cell::Cell;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 
@@ -28,7 +28,7 @@ mod batdiff;
 mod bluetooth;
 mod common;
 mod dropdown;
-#[cfg(feature = "ideapad")]
+mod huawei_wmi;
 mod ideapad;
 mod store;
 
@@ -150,8 +150,6 @@ impl BatteryInfo {
 
 #[derive(Clone)]
 pub enum BatteryOut {
-    #[cfg(feature = "ideapad")]
-    ConvervationMode(ConvervationMode),
     BatteryInfo {
         info: BatteryInfo,
         profile_warning: Option<&'static str>,
@@ -211,6 +209,7 @@ pub struct BatteryBlock {
     bt_monitor: BluetoothBatteryMonitor,
     store: Option<BatteryStore>,
     remembered_range: Rc<Cell<TimeRange>>,
+    conservation_mode_path: Option<&'static Path>,
 }
 
 impl BatteryBlock {
@@ -243,6 +242,7 @@ impl BatteryBlock {
             bt_monitor,
             store,
             remembered_range: Rc::new(Cell::new(TimeRange::Hour1)),
+            conservation_mode_path: detect_conservation_mode_path(),
         })
     }
 }
@@ -346,11 +346,6 @@ impl Block for BatteryBlock {
                 }
             };
             sender.send(message).expect("send battery info message");
-
-            #[cfg(feature = "ideapad")]
-            sender
-                .send(BatteryOut::ConvervationMode(get_conservation_mode()))
-                .unwrap();
             ControlFlow::Continue
         });
 
@@ -373,19 +368,11 @@ impl Block for BatteryBlock {
         percent_label.style_context().add_class("battery-label");
         remain_time_label.style_context().add_class("battery-remain");
 
-        #[cfg(feature = "ideapad")]
-        let convervation_icon = load_fixed_status_image(StatusName::BatteryConservationOff);
-
         holder.pack_start(&percent_icon, false, false, 0);
         holder.pack_start(&power_status_icon, false, false, 0);
         holder.pack_start(&profile_warning_icon, false, false, 0);
-        #[cfg(feature = "ideapad")]
-        holder.pack_start(&convervation_icon, false, false, 0);
         holder.pack_start(&percent_label, false, false, 0);
         holder.pack_start(&remain_time_label, false, false, 0);
-
-        #[cfg(feature = "ideapad")]
-        let mut cm_status = ConvervationMode::Unknown;
 
         let mut bat_diff = BatDiff {
             last_power_status: PowerStatus::Unknown,
@@ -417,21 +404,6 @@ impl Block for BatteryBlock {
             loop {
                 if let Ok(msg) = receiver.recv().await {
                     match msg {
-                        #[cfg(feature = "ideapad")]
-                        BatteryOut::ConvervationMode(cm) => {
-                            if cm_status != cm {
-                                cm_status = cm;
-                                let mapped = match cm_status {
-                                    ConvervationMode::Enable => StatusName::BatteryConservationOn,
-                                    ConvervationMode::Disable => StatusName::BatteryConservationOff,
-                                    ConvervationMode::Unknown => {
-                                        StatusName::BatteryConservationUnknown
-                                    }
-                                };
-                                convervation_icon
-                                    .set_from_surface(load_fixed_status_surface(mapped).as_ref())
-                            }
-                        }
                         BatteryOut::BatteryInfo {
                             info: bi,
                             profile_warning,
@@ -511,6 +483,7 @@ impl Block for BatteryBlock {
         let bt_monitor = self.bt_monitor.clone();
         let dualchannel = self.dualchannel.clone();
         let remembered_range = self.remembered_range.clone();
+        let conservation_mode_path = self.conservation_mode_path;
 
         Some(Rc::new(move || {
             build_battery_dropdown(
@@ -521,6 +494,7 @@ impl Block for BatteryBlock {
                 bt_monitor.clone(),
                 dualchannel.clone(),
                 remembered_range.clone(),
+                conservation_mode_path,
             )
         }))
     }

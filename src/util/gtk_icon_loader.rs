@@ -42,7 +42,6 @@ pub enum StatusName {
 
     BatteryConservationOn,
     BatteryConservationOff,
-    BatteryConservationUnknown,
 
     Headphone,
     Headset,
@@ -194,9 +193,6 @@ fn load_fixed_status_pixbuf(status_name: StatusName) -> Pixbuf {
             include_surface!("battery-conser", BASE_SIZE, BASE_SIZE)
         }
         StatusName::BatteryConservationOff => {
-            include_surface!("battery-not-conser", BASE_SIZE, BASE_SIZE)
-        }
-        StatusName::BatteryConservationUnknown => {
             include_surface!("battery-not-conser", BASE_SIZE, BASE_SIZE)
         }
         StatusName::Headphone => {

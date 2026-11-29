@@ -1,27 +1,25 @@
 use std::fs;
+use std::path::Path;
 
-static IDEAPAD_ACPI: &str = "/sys/bus/platform/drivers/ideapad_acpi/VPC2004:00";
-static CONSERVATION_MODE: &str = "conservation_mode";
-// static FN_LOCK : &str =  format!("{}/{}", IDEAPAD_ACPI, "fn_lock").as_str();
-// static CAMERA_POWER : &str =  format!("{}/{}", IDEAPAD_ACPI, "camera_power").as_str();
-// static FAN_MODE : &str =  format!("{}/{}", IDEAPAD_ACPI, "fan_mode").as_str();
+const CONSERVATION_MODE_PATH: &str =
+    "/sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode";
 
-#[derive(Clone, PartialEq)]
-pub enum ConvervationMode {
-    Enable,
-    Disable,
-    Unknown,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ConservationMode {
+    On,
+    Off,
+    Unavailable,
 }
 
-pub fn get_conservation_mode() -> ConvervationMode {
-    match fs::read_to_string(format!("{}/{}", IDEAPAD_ACPI, CONSERVATION_MODE)) {
-        Ok(value) => {
-            if value.starts_with("1") {
-                ConvervationMode::Enable
-            } else {
-                ConvervationMode::Disable
-            }
-        }
-        Err(_) => ConvervationMode::Unknown,
+pub(super) fn detect_conservation_mode_path() -> Option<&'static Path> {
+    let path = Path::new(CONSERVATION_MODE_PATH);
+    path.is_file().then_some(path)
+}
+
+pub(super) fn get_conservation_mode(path: &Path) -> ConservationMode {
+    match fs::read_to_string(path).as_deref().map(str::trim) {
+        Ok("1") => ConservationMode::On,
+        Ok("0") => ConservationMode::Off,
+        _ => ConservationMode::Unavailable,
     }
 }

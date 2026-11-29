@@ -70,7 +70,7 @@ impl WifiDropdownCtx {
     fn show_password_prompt(&self, ssid: &str) {
         *self.pending_ssid.borrow_mut() = Some(ssid.to_string());
         self.password_title
-            .set_text(&format!("输入「{}」的密码", ssid));
+            .set_text(&format!("Enter the password for “{ssid}”"));
         self.password_entry.set_text("");
         self.password_box.show_all();
         self.password_entry.grab_focus();
@@ -78,7 +78,12 @@ impl WifiDropdownCtx {
 
     fn trigger_scan(self: &Rc<Self>, rescan: bool, show_loading_text: bool) {
         if show_loading_text {
-            self.set_status(if rescan { "正在扫描 Wi-Fi…" } else { "正在加载…" }, false);
+            let status = if rescan {
+                "Scanning for Wi-Fi…"
+            } else {
+                "Loading…"
+            };
+            self.set_status(status, false);
         }
         self.scan_btn.set_sensitive(false);
 
@@ -114,7 +119,7 @@ impl WifiDropdownCtx {
 
         if !snapshot.enabled {
             self.hide_password_prompt();
-            let lbl = gtk::Label::new(Some("Wi-Fi 已关闭"));
+            let lbl = gtk::Label::new(Some("Wi-Fi is off"));
             lbl.set_halign(gtk::Align::Center);
             lbl.style_context().add_class("dropdown-empty-hint");
             self.list_box.pack_start(&lbl, false, false, 12);
@@ -123,7 +128,7 @@ impl WifiDropdownCtx {
         }
 
         if snapshot.networks.is_empty() {
-            let lbl = gtk::Label::new(Some("附近未发现可用 Wi-Fi，可点击刷新重试"));
+            let lbl = gtk::Label::new(Some("No networks found. Scan again."));
             lbl.set_halign(gtk::Align::Center);
             lbl.style_context().add_class("dropdown-empty-hint");
             self.list_box.pack_start(&lbl, false, false, 12);
@@ -153,13 +158,13 @@ impl WifiDropdownCtx {
             ssid_lbl.set_max_width_chars(22);
             ssid_lbl.style_context().add_class("dropdown-item-label");
 
-            let badge = gtk::Label::new(Some("已连接"));
+            let badge = gtk::Label::new(Some("Connected"));
             badge.style_context().add_class("wifi-connected-badge");
 
             let sig_lbl = gtk::Label::new(Some(&format!("{}%", net.signal)));
             sig_lbl.style_context().add_class("wifi-signal-pct");
 
-            let disconn_btn = gtk::Button::with_label("断开");
+            let disconn_btn = gtk::Button::with_label("Disconnect");
             disconn_btn.style_context().add_class("wifi-disconnect-btn");
 
             let ctx = self.clone();
@@ -204,7 +209,7 @@ impl WifiDropdownCtx {
         }
 
         if net.is_saved {
-            let saved_lbl = gtk::Label::new(Some("已保存"));
+            let saved_lbl = gtk::Label::new(Some("Saved"));
             saved_lbl.style_context().add_class("wifi-saved-tag");
             row.pack_end(&saved_lbl, false, false, 0);
         }
@@ -232,7 +237,7 @@ impl WifiDropdownCtx {
             return;
         }
         self.busy.set(true);
-        self.set_status(&format!("正在连接 {}…", ssid), false);
+        self.set_status(&format!("Connecting to {ssid}…"), false);
 
         let ctx = self.clone();
         let ssid_bg = ssid.clone();
@@ -244,11 +249,11 @@ impl WifiDropdownCtx {
                 match res {
                     Ok(()) => {
                         ctx.hide_password_prompt();
-                        ctx.set_status(&format!("已连接到 {}", ssid), false);
+                        ctx.set_status(&format!("Connected to {ssid}"), false);
                         ctx.trigger_scan(false, false);
                     }
                     Err(err) => {
-                        ctx.set_status(&format!("连接失败: {}", err), true);
+                        ctx.set_status(&format!("Could not connect. {err}"), true);
                         // If a saved connection failed (e.g. password changed), offer password entry
                         if is_saved {
                             ctx.show_password_prompt(&ssid);
@@ -264,7 +269,7 @@ impl WifiDropdownCtx {
             return;
         }
         self.busy.set(true);
-        self.set_status(&format!("正在断开 {}…", ssid), false);
+        self.set_status(&format!("Disconnecting from {ssid}…"), false);
 
         let ctx = self.clone();
         let ssid_bg = ssid.clone();
@@ -275,11 +280,11 @@ impl WifiDropdownCtx {
                 ctx.busy.set(false);
                 match res {
                     Ok(()) => {
-                        ctx.set_status(&format!("已断开 {}", ssid), false);
+                        ctx.set_status(&format!("Disconnected from {ssid}"), false);
                         ctx.trigger_scan(false, false);
                     }
                     Err(err) => {
-                        ctx.set_status(&format!("断开失败: {}", err), true);
+                        ctx.set_status(&format!("Could not disconnect. {err}"), true);
                     }
                 }
             },
@@ -296,7 +301,7 @@ pub fn build_wifi_dropdown(dualchannel: DualChannel<NetspeedOut, NetspeedIn>) ->
     let header = gtk::Box::new(Orientation::Horizontal, 8);
 
     let title_col = gtk::Box::new(Orientation::Vertical, 1);
-    let title_lbl = gtk::Label::new(Some("Wi-Fi 网络"));
+    let title_lbl = gtk::Label::new(Some("Wi-Fi Networks"));
     title_lbl.set_halign(gtk::Align::Start);
     title_lbl.style_context().add_class("dropdown-section-title");
 
@@ -307,7 +312,7 @@ pub fn build_wifi_dropdown(dualchannel: DualChannel<NetspeedOut, NetspeedIn>) ->
     title_col.pack_start(&title_lbl, false, false, 0);
     title_col.pack_start(&speed_lbl, false, false, 0);
 
-    let scan_btn = gtk::Button::with_label("󰑐 扫描");
+    let scan_btn = gtk::Button::with_label("󰑐 Scan");
     scan_btn.set_valign(gtk::Align::Center);
     scan_btn.style_context().add_class("wifi-scan-btn");
 
@@ -343,16 +348,16 @@ pub fn build_wifi_dropdown(dualchannel: DualChannel<NetspeedOut, NetspeedIn>) ->
     let pwd_row = gtk::Box::new(Orientation::Horizontal, 6);
     let password_entry = gtk::Entry::new();
     password_entry.set_visibility(false);
-    password_entry.set_placeholder_text(Some("请输入 Wi-Fi 密码"));
+    password_entry.set_placeholder_text(Some("Wi-Fi password"));
     password_entry.set_hexpand(true);
     password_entry
         .style_context()
         .add_class("wifi-password-entry");
 
-    let connect_btn = gtk::Button::with_label("连接");
+    let connect_btn = gtk::Button::with_label("Connect");
     connect_btn.style_context().add_class("wifi-connect-btn");
 
-    let cancel_btn = gtk::Button::with_label("取消");
+    let cancel_btn = gtk::Button::with_label("Cancel");
     cancel_btn.style_context().add_class("wifi-cancel-btn");
 
     pwd_row.pack_start(&password_entry, true, true, 0);
@@ -417,10 +422,12 @@ pub fn build_wifi_dropdown(dualchannel: DualChannel<NetspeedOut, NetspeedIn>) ->
             if ctx_sw.updating_switch.get() {
                 return Propagation::Proceed;
             }
-            ctx_sw.set_status(
-                if enabled { "正在开启 Wi-Fi…" } else { "正在关闭 Wi-Fi…" },
-                false,
-            );
+            let status = if enabled {
+                "Turning Wi-Fi on…"
+            } else {
+                "Turning Wi-Fi off…"
+            };
+            ctx_sw.set_status(status, false);
             let ctx_done = ctx_sw.clone();
             spawn_blocking_ui(
                 ctx_sw.alive.clone(),
@@ -448,7 +455,7 @@ pub fn build_wifi_dropdown(dualchannel: DualChannel<NetspeedOut, NetspeedIn>) ->
             if let Some(ssid) = ssid {
                 let pwd = ctx_submit.password_entry.text().to_string();
                 if pwd.is_empty() {
-                    ctx_submit.set_status("请输入密码", true);
+                    ctx_submit.set_status("Enter a password", true);
                     return;
                 }
                 ctx_submit.do_connect(ssid, Some(pwd), false);

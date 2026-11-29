@@ -131,7 +131,7 @@ fn format_cmd_error(output: &std::process::Output) -> String {
         if !stdout.is_empty() {
             stdout
         } else {
-            format!("nmcli 退出码: {:?}", output.status.code())
+            format!("nmcli exited with status {:?}", output.status.code())
         }
     }
 }
@@ -140,7 +140,7 @@ pub fn list_wifi_networks(rescan: bool) -> Result<WifiSnapshot, String> {
     let radio_out = Command::new("nmcli")
         .args(["radio", "wifi"])
         .output()
-        .map_err(|e| format!("无法执行 nmcli: {e}"))?;
+        .map_err(|e| format!("Could not run nmcli. {e}"))?;
     if !radio_out.status.success() {
         return Err(format_cmd_error(&radio_out));
     }
@@ -176,7 +176,7 @@ pub fn list_wifi_networks(rescan: bool) -> Result<WifiSnapshot, String> {
             rescan_arg,
         ])
         .output()
-        .map_err(|e| format!("无法扫描 Wi-Fi: {e}"))?;
+        .map_err(|e| format!("Could not scan for Wi-Fi. {e}"))?;
 
     if !list_out.status.success() {
         return Err(format_cmd_error(&list_out));
@@ -193,7 +193,7 @@ pub fn set_wifi_enabled(enabled: bool) -> Result<(), String> {
     let out = Command::new("nmcli")
         .args(["radio", "wifi", state])
         .output()
-        .map_err(|e| format!("无法切换 Wi-Fi 开关: {e}"))?;
+        .map_err(|e| format!("Could not toggle Wi-Fi. {e}"))?;
     if out.status.success() {
         Ok(())
     } else {
@@ -206,7 +206,7 @@ pub fn connect_wifi(ssid: &str, password: Option<&str>, is_saved: bool) -> Resul
         let out = Command::new("nmcli")
             .args(["device", "wifi", "connect", ssid, "password", pwd])
             .output()
-            .map_err(|e| format!("无法连接 Wi-Fi: {e}"))?;
+            .map_err(|e| format!("Could not connect to Wi-Fi. {e}"))?;
         return if out.status.success() {
             Ok(())
         } else {
@@ -218,7 +218,7 @@ pub fn connect_wifi(ssid: &str, password: Option<&str>, is_saved: bool) -> Resul
         let out = Command::new("nmcli")
             .args(["connection", "up", "id", ssid])
             .output()
-            .map_err(|e| format!("无法激活已保存连接: {e}"))?;
+            .map_err(|e| format!("Could not activate saved connection. {e}"))?;
         if out.status.success() {
             return Ok(());
         }
@@ -227,7 +227,7 @@ pub fn connect_wifi(ssid: &str, password: Option<&str>, is_saved: bool) -> Resul
     let out = Command::new("nmcli")
         .args(["device", "wifi", "connect", ssid])
         .output()
-        .map_err(|e| format!("无法连接 Wi-Fi: {e}"))?;
+        .map_err(|e| format!("Could not connect to Wi-Fi. {e}"))?;
     if out.status.success() {
         Ok(())
     } else {
@@ -239,7 +239,7 @@ pub fn disconnect_wifi(ssid: &str) -> Result<(), String> {
     let out = Command::new("nmcli")
         .args(["connection", "down", "id", ssid])
         .output()
-        .map_err(|e| format!("无法断开 Wi-Fi: {e}"))?;
+        .map_err(|e| format!("Could not disconnect from Wi-Fi. {e}"))?;
     if out.status.success() {
         Ok(())
     } else {

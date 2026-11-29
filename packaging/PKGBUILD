@@ -20,7 +20,7 @@ install=rgbar.install
 source=("$pkgname-$pkgver.tar.gz")
 sha256sums=('SKIP')
 
-# Extra cargo features, comma-separated. Example: ideapad,chinese
+# Extra Cargo features, comma-separated. Use chinese for the lunar calendar.
 _features=
 
 _cargoenv() {
