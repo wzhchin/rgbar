@@ -1,4 +1,4 @@
-#![no_main]
+#![cfg_attr(not(test), no_main)]
 
 mod application;
 mod blocks;
@@ -18,7 +18,7 @@ use log::info;
 use tracing_subscriber::EnvFilter;
 
 /// Called upon application startup.
-#[no_mangle]
+#[cfg_attr(not(test), no_mangle)]
 fn main() -> EResult {
     tracing_subscriber::fmt()
         .with_line_number(true)

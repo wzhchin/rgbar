@@ -152,3 +152,524 @@ button {
 .time-date {
   min-width: 136px;
 }
+
+/* Block Dropdown */
+.dropdown-trigger {
+  background-color: transparent;
+}
+
+.block.block-dropdown-open {
+  background-color: #c6c6c6;
+  border-color: #404040;
+}
+
+.dropdown-backdrop {
+  background-color: transparent;
+}
+
+.dropdown-card {
+  background-color: rgba(238, 238, 238, 0.96);
+  color: #222;
+  border: 1px solid #686868;
+  border-radius: 10px;
+  padding: 14px 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.20);
+  font-family: "Google Sans", "Noto Sans CJK SC", sans-serif;
+  font-size: 13px;
+  font-feature-settings: "tnum";
+}
+
+.dropdown-separator {
+  background-color: rgba(0, 0, 0, 0.10);
+  min-height: 1px;
+}
+
+.dropdown-range-btn {
+  padding: 3px 10px;
+  border-radius: 5px;
+  background-color: rgba(0, 0, 0, 0.06);
+  color: #333;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.dropdown-range-btn:hover {
+  background-color: rgba(0, 0, 0, 0.12);
+}
+
+.dropdown-range-btn.dropdown-range-btn-active {
+  background-color: #404040;
+  color: #fff;
+}
+
+/* Battery Dropdown */
+.battery-dropdown-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #181818;
+}
+
+.battery-dropdown-sub {
+  font-size: 11px;
+  color: #555;
+}
+
+.battery-dropdown-power {
+  font-size: 18px;
+  font-weight: 600;
+  color: #181818;
+}
+
+.battery-dropdown-power-caption {
+  font-size: 10px;
+  color: #666;
+}
+
+.battery-status-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.battery-status-discharging {
+  background-color: rgba(209, 91, 40, 0.16);
+  color: #9c3d14;
+}
+
+.battery-status-charging {
+  background-color: rgba(43, 147, 88, 0.16);
+  color: #1a6b3e;
+}
+
+.battery-status-full {
+  background-color: rgba(43, 147, 88, 0.14);
+  color: #1f6b47;
+}
+
+.battery-status-idle {
+  background-color: rgba(90, 122, 158, 0.16);
+  color: #39536e;
+}
+
+.battery-dropdown-stats {
+  font-size: 11px;
+  color: #444;
+}
+
+.battery-dropdown-readout {
+  font-size: 11px;
+  color: #444;
+  min-height: 16px;
+}
+
+.battery-dropdown-meta {
+  font-size: 11px;
+  color: #555;
+}
+
+.battery-dropdown-warning {
+  font-size: 11px;
+  font-weight: 500;
+  color: #a65c00;
+}
+
+/* Calendar Dropdown */
+.cal-clock {
+  font-size: 22px;
+  font-weight: 600;
+  color: #181818;
+}
+
+.cal-date-main {
+  font-size: 13px;
+  font-weight: 600;
+  color: #222;
+}
+
+.cal-date-sub {
+  font-size: 11px;
+  color: #555;
+}
+
+.cal-month-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f1f1f;
+}
+
+.cal-nav-btn,
+.cal-today-btn {
+  padding: 2px 9px;
+  border-radius: 5px;
+  background-color: rgba(0, 0, 0, 0.06);
+  color: #222;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cal-nav-btn {
+  font-size: 15px;
+  padding: 0 9px;
+}
+
+.cal-nav-btn:hover,
+.cal-today-btn:hover {
+  background-color: rgba(0, 0, 0, 0.13);
+}
+
+.cal-weeknum-header {
+  font-size: 10px;
+  color: #888;
+  min-width: 24px;
+  padding: 3px 4px 3px 0;
+}
+
+.cal-weeknum {
+  font-size: 10px;
+  color: #888;
+  min-width: 24px;
+  padding-right: 4px;
+}
+
+.cal-weekday {
+  font-size: 11px;
+  font-weight: 600;
+  color: #555;
+  min-width: 34px;
+  padding: 3px 0;
+}
+
+.cal-weekday-weekend {
+  color: #a64b24;
+}
+
+.cal-day {
+  min-width: 34px;
+  min-height: 28px;
+  border-radius: 6px;
+  background-color: transparent;
+  color: #222;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cal-day:hover {
+  background-color: rgba(0, 0, 0, 0.08);
+}
+
+.cal-day.cal-day-weekend {
+  color: #a64b24;
+}
+
+.cal-day.cal-day-other {
+  color: rgba(34, 34, 34, 0.32);
+  font-weight: 400;
+}
+
+.cal-day.cal-day-today {
+  background-color: #404040;
+  color: #fff;
+  font-weight: 600;
+}
+
+.cal-day.cal-day-today:hover {
+  background-color: #2e2e2e;
+}
+
+.cal-day.cal-day-selected {
+  background-color: rgba(64, 64, 64, 0.16);
+  border: 1px solid #555;
+  color: #141414;
+  font-weight: 600;
+}
+
+.cal-footer {
+  font-size: 11px;
+  color: #444;
+}
+
+/* Shared Dropdown List & Section */
+.dropdown-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #181818;
+}
+
+.dropdown-empty-hint {
+  font-size: 11px;
+  color: #666;
+  padding: 6px 4px;
+}
+
+.dropdown-list-item {
+  padding: 6px 9px;
+  border-radius: 6px;
+  background-color: rgba(0, 0, 0, 0.04);
+  color: #222;
+}
+
+button.dropdown-list-item:hover {
+  background-color: rgba(0, 0, 0, 0.10);
+}
+
+.dropdown-list-item.dropdown-item-active {
+  background-color: rgba(64, 64, 64, 0.14);
+  border: 1px solid rgba(64, 64, 64, 0.35);
+}
+
+.dropdown-item-icon {
+  font-size: 14px;
+  min-width: 18px;
+  color: #333;
+}
+
+.dropdown-item-label {
+  font-size: 12px;
+  color: #1e1e1e;
+}
+
+.dropdown-item-check {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1a6b3e;
+}
+
+/* Battery Power Profiles */
+.power-profile-row {
+  padding: 2px 0;
+}
+
+.power-profile-title {
+  font-size: 11px;
+  font-weight: 500;
+  color: #555;
+}
+
+.power-profile-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background-color: rgba(0, 0, 0, 0.06);
+  color: #333;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.power-profile-btn:hover {
+  background-color: rgba(0, 0, 0, 0.12);
+}
+
+.power-profile-btn.power-profile-btn-active.power-profile-saver {
+  background-color: #2b8a57;
+  color: #fff;
+}
+
+.power-profile-btn.power-profile-btn-active.power-profile-balanced {
+  background-color: #404040;
+  color: #fff;
+}
+
+.power-profile-btn.power-profile-btn-active.power-profile-performance {
+  background-color: #c44d1e;
+  color: #fff;
+}
+
+/* Audio Dropdown */
+.audio-active-name {
+  font-size: 11px;
+  color: #666;
+}
+
+.audio-slider-row {
+  padding: 2px 0 4px 0;
+}
+
+.audio-mute-btn {
+  min-width: 28px;
+  min-height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background-color: rgba(0, 0, 0, 0.07);
+  color: #222;
+  font-size: 14px;
+}
+
+.audio-mute-btn:hover {
+  background-color: rgba(0, 0, 0, 0.14);
+}
+
+.audio-mute-btn.audio-mute-btn-muted {
+  background-color: rgba(209, 70, 50, 0.18);
+  color: #a12b1b;
+}
+
+.audio-percent {
+  min-width: 36px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #222;
+}
+
+.audio-scale trough {
+  min-height: 6px;
+  border-radius: 999px;
+  background-color: rgba(0, 0, 0, 0.14);
+}
+
+.audio-scale highlight {
+  border-radius: 999px;
+  background-color: #404040;
+}
+
+.audio-scale slider {
+  min-width: 14px;
+  min-height: 14px;
+  margin: -4px 0;
+  border-radius: 999px;
+  background-color: #fff;
+  border: 2px solid #404040;
+}
+
+/* Wi-Fi Dropdown */
+.wifi-speed-sub {
+  font-size: 11px;
+  color: #555;
+}
+
+.wifi-scan-btn {
+  padding: 3px 9px;
+  border-radius: 6px;
+  background-color: rgba(0, 0, 0, 0.06);
+  color: #222;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.wifi-scan-btn:hover {
+  background-color: rgba(0, 0, 0, 0.13);
+}
+
+.wifi-dropdown switch {
+  border-radius: 999px;
+  background-color: rgba(0, 0, 0, 0.18);
+  min-width: 38px;
+  min-height: 20px;
+}
+
+.wifi-dropdown switch:checked {
+  background-color: #2b8a57;
+}
+
+.wifi-dropdown switch slider {
+  min-width: 16px;
+  min-height: 16px;
+  margin: 2px;
+  border-radius: 999px;
+  background-color: #fff;
+}
+
+.wifi-status-banner {
+  font-size: 11px;
+  color: #333;
+  background-color: rgba(0, 0, 0, 0.05);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.wifi-status-banner.wifi-status-error {
+  background-color: rgba(209, 60, 40, 0.14);
+  color: #9e2414;
+}
+
+.wifi-password-box {
+  background-color: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 7px;
+  padding: 8px 10px;
+}
+
+.wifi-password-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #222;
+}
+
+.wifi-password-entry {
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid #888;
+  background-color: #fff;
+  color: #181818;
+  font-size: 12px;
+  min-height: 24px;
+}
+
+.wifi-password-entry:focus {
+  border-color: #404040;
+}
+
+.wifi-connect-btn {
+  padding: 4px 10px;
+  border-radius: 5px;
+  background-color: #404040;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.wifi-connect-btn:hover {
+  background-color: #2a2a2a;
+}
+
+.wifi-cancel-btn {
+  padding: 4px 9px;
+  border-radius: 5px;
+  background-color: rgba(0, 0, 0, 0.08);
+  color: #333;
+  font-size: 11px;
+}
+
+.wifi-cancel-btn:hover {
+  background-color: rgba(0, 0, 0, 0.15);
+}
+
+.wifi-connected-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: rgba(43, 147, 88, 0.16);
+  color: #1a6b3e;
+}
+
+.wifi-saved-tag {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background-color: rgba(0, 0, 0, 0.07);
+  color: #555;
+}
+
+.wifi-lock-icon {
+  font-size: 11px;
+  color: #666;
+}
+
+.wifi-signal-pct {
+  font-size: 11px;
+  color: #555;
+  min-width: 28px;
+}
+
+.wifi-disconnect-btn {
+  padding: 2px 8px;
+  border-radius: 5px;
+  background-color: rgba(209, 70, 50, 0.14);
+  color: #9e2414;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.wifi-disconnect-btn:hover {
+  background-color: rgba(209, 70, 50, 0.24);
+}

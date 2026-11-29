@@ -1,5 +1,6 @@
 use chin_tools::AResult;
 
+use crate::widgets::dropdown::DropdownFactory;
 use crate::window::WidgetShareInfo;
 
 mod audio;
@@ -23,4 +24,8 @@ pub trait Block {
     fn run(&mut self) -> AResult<()>;
 
     fn widget(&self, share_info: &WidgetShareInfo) -> gtk::Widget;
+
+    fn dropdown(&self, _share_info: &WidgetShareInfo) -> Option<DropdownFactory> {
+        None
+    }
 }

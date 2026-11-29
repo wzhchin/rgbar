@@ -1,9 +1,10 @@
+mod dropdown;
 #[allow(dead_code)]
 pub mod pulse;
 
-
 use crate::prelude::*;
 use crate::util::gtk_icon_loader::load_fixed_status_surface;
+use crate::widgets::dropdown::DropdownFactory;
 
 use std::{
     cell::RefCell,
@@ -278,5 +279,12 @@ impl Block for PulseBlock {
         let holder = gtk::Box::builder().child(&holder).build();
 
         holder.upcast()
+    }
+
+    fn dropdown(&self, _: &crate::window::WidgetShareInfo) -> Option<DropdownFactory> {
+        let dualchannel = self.dualchannel.clone();
+        Some(Rc::new(move || {
+            dropdown::build_audio_dropdown(dualchannel.clone())
+        }))
     }
 }

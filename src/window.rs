@@ -2,6 +2,7 @@ use crate::application::MonitorInfo;
 use crate::blocks::manager::BlockManager;
 use crate::blocks::Block;
 use crate::prelude::*;
+use crate::widgets::dropdown::DropdownHost;
 use gtk_layer_shell::Edge;
 use gtk_layer_shell::LayerShell;
 
@@ -14,6 +15,7 @@ pub struct RGBWindow {
     window: ApplicationWindow,
     monitor_info: MonitorInfo,
     share_info: WidgetShareInfo,
+    dropdown_host: DropdownHost,
 }
 
 impl RGBWindow {
@@ -37,6 +39,8 @@ impl RGBWindow {
             plug_name: monitor_info.plug_name.clone(),
         };
 
+        let dropdown_host = DropdownHost::new(&window, &monitor_info.monitor);
+
         let mi = monitor_info.clone();
         window.connect_destroy(move |_| {
             log::info!("window is destroied {:?}", mi);
@@ -46,7 +50,19 @@ impl RGBWindow {
             window,
             share_info,
             monitor_info: monitor_info.clone(),
+            dropdown_host,
         })
+    }
+
+    fn pack_block<B: Block>(&self, bar: &gtk::Box, block: &B) {
+        let widget = block.widget(&self.share_info);
+        widget.style_context().add_class("block");
+        let mounted = if let Some(factory) = block.dropdown(&self.share_info) {
+            self.dropdown_host.bind_trigger(widget, factory)
+        } else {
+            widget
+        };
+        bar.pack_end(&mounted, false, false, 0);
     }
 
     pub(crate) fn inject_widgets(&self, bm: &BlockManager) {
@@ -61,37 +77,24 @@ impl RGBWindow {
 
         bar.style_context().add_class("bar");
 
-        let time = bm.time_block.widget(share_info);
-        time.style_context().add_class("block");
-        bar.pack_end(&time, false, false, 0);
+        self.pack_block(&bar, &bm.time_block);
 
         if let Some(ref battery_block) = bm.battery_block {
-            let battery = battery_block.widget(share_info);
-            battery.style_context().add_class("block");
-            bar.pack_end(&battery, false, false, 0);
+            self.pack_block(&bar, battery_block);
         }
 
-        let volume = bm.vol_block.widget(share_info);
-        volume.style_context().add_class("block");
-        bar.pack_end(&volume, false, false, 0);
-
-        let cpu = bm.cpu_block.widget(share_info);
-        cpu.style_context().add_class("block");
-        bar.pack_end(&cpu, false, false, 0);
-
-        let memory = bm.memory_block.widget(share_info);
-        memory.style_context().add_class("block");
-        bar.pack_end(&memory, false, false, 0);
-
-        let netspeed = bm.net_block.widget(share_info);
-        netspeed.style_context().add_class("block");
-        bar.pack_end(&netspeed, false, false, 0);
-
-        let temp_monitor = bm.temp_block.widget(share_info);
-        temp_monitor.style_context().add_class("block");
-        bar.pack_end(&temp_monitor, false, false, 0);
+        self.pack_block(&bar, &bm.vol_block);
+        self.pack_block(&bar, &bm.cpu_block);
+        self.pack_block(&bar, &bm.memory_block);
+        self.pack_block(&bar, &bm.net_block);
+        self.pack_block(&bar, &bm.temp_block);
 
         let wayland = bm.wayland_block.widget(share_info);
+        let wayland = if let Some(factory) = bm.wayland_block.dropdown(share_info) {
+            self.dropdown_host.bind_trigger(wayland, factory)
+        } else {
+            wayland
+        };
         bar.pack_start(&wayland, false, false, 0);
 
         self.window.add(&bar);

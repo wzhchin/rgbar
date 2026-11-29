@@ -1,15 +1,20 @@
-use crate::prelude::*;
-use chin_tools::AResult;
+use std::rc::Rc;
 
+use chin_tools::AResult;
 use human_bytes::human_bytes;
 use regex::Regex;
 
+use crate::prelude::*;
 use crate::util::gtk_icon_loader::StatusName;
 use crate::util::{fileutil, gtk_icon_loader};
 use crate::widgets::chart::{BaselineType, Chart, Column, OverlayAlign};
+use crate::widgets::dropdown::DropdownFactory;
 use crate::window::WidgetShareInfo;
 
 use super::Block;
+
+mod dropdown;
+mod wifi;
 
 const NET_DEV: &str = "/proc/net/dev";
 
@@ -55,14 +60,14 @@ impl NetspeedBlock {
                 let diub: usize = fields[9].parse().unwrap();
 
                 let interface = &fields[0];
-                if Regex::new(r"^lo:?").unwrap().is_match(interface) ||
-                    Regex::new(r"^ifb[0-9]+:?").unwrap().is_match(interface) ||
-                    Regex::new(r"^lxdbr[0-9]+:?").unwrap().is_match(interface) ||
-                    Regex::new(r"^virbr[0-9]+:?").unwrap().is_match(interface) ||
-                    Regex::new(r"^br[0-9]+:?").unwrap().is_match(interface) ||
-                    Regex::new(r"^vnet[0-9]+:?").unwrap().is_match(interface) ||
-                    Regex::new(r"^tun[0-9]+:?").unwrap().is_match(interface) ||
-                    Regex::new(r"^tap[0-9]+:?").unwrap().is_match(interface)
+                if Regex::new(r"^lo:?").unwrap().is_match(interface)
+                    || Regex::new(r"^ifb[0-9]+:?").unwrap().is_match(interface)
+                    || Regex::new(r"^lxdbr[0-9]+:?").unwrap().is_match(interface)
+                    || Regex::new(r"^virbr[0-9]+:?").unwrap().is_match(interface)
+                    || Regex::new(r"^br[0-9]+:?").unwrap().is_match(interface)
+                    || Regex::new(r"^vnet[0-9]+:?").unwrap().is_match(interface)
+                    || Regex::new(r"^tun[0-9]+:?").unwrap().is_match(interface)
+                    || Regex::new(r"^tap[0-9]+:?").unwrap().is_match(interface)
                 {
                     continue;
                 }
@@ -202,5 +207,12 @@ impl Block for NetspeedBlock {
         });
 
         holder.upcast()
+    }
+
+    fn dropdown(&self, _share_info: &WidgetShareInfo) -> Option<DropdownFactory> {
+        let dualchannel = self.dualchannel.clone();
+        Some(Rc::new(move || {
+            dropdown::build_wifi_dropdown(dualchannel.clone())
+        }))
     }
 }

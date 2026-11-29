@@ -12,8 +12,11 @@ use chin_tools::AResult;
 use libc::c_void;
 use pulse::callbacks::ListResult;
 use pulse::context::{
-    introspect::ServerInfo, introspect::SinkInfo, introspect::SourceInfo, subscribe::Facility,
-    subscribe::InterestMaskSet, Context, FlagSet, State as PulseState,
+    introspect::ServerInfo,
+    introspect::SinkInfo,
+    introspect::SourceInfo,
+    subscribe::{Facility, InterestMaskSet, Operation as SubscribeOp},
+    Context, FlagSet, State as PulseState,
 };
 use pulse::mainloop::api::MainloopApi;
 use pulse::mainloop::standard::{IterateResult, Mainloop};
@@ -69,6 +72,18 @@ struct Client {
     ml_waker: MainloopWaker,
 }
 
+#[derive(Debug, Clone)]
+pub struct AudioDeviceSnapshot {
+    pub kind: DeviceKind,
+    pub name: String,
+    pub description: String,
+    pub volume_percent: u32,
+    pub muted: bool,
+    pub is_default: bool,
+    pub active_port: Option<String>,
+    pub form_factor: Option<String>,
+}
+
 #[derive(Debug)]
 struct VolInfo {
     volume: ChannelVolumes,
@@ -77,6 +92,7 @@ struct VolInfo {
     description: Option<String>,
     active_port: Option<String>,
     form_factor: Option<String>,
+    is_monitor: bool,
 }
 
 impl TryFrom<&SourceInfo<'_>> for VolInfo {
@@ -95,6 +111,8 @@ impl TryFrom<&SourceInfo<'_>> for VolInfo {
                     .as_ref()
                     .and_then(|a| a.name.as_ref().map(|n| n.to_string())),
                 form_factor: source_info.proplist.get_str(properties::DEVICE_FORM_FACTOR),
+                is_monitor: source_info.monitor_of_sink.is_some()
+                    || name.ends_with(".monitor"),
             }),
         }
     }
@@ -116,6 +134,7 @@ impl TryFrom<&SinkInfo<'_>> for VolInfo {
                     .as_ref()
                     .and_then(|a| a.name.as_ref().map(|n| n.to_string())),
                 form_factor: sink_info.proplist.get_str(properties::DEVICE_FORM_FACTOR),
+                is_monitor: false,
             }),
         }
     }
@@ -124,9 +143,11 @@ impl TryFrom<&SinkInfo<'_>> for VolInfo {
 #[derive(Debug)]
 enum ClientRequest {
     GetDefaultDevice,
+    ListAllDevices,
     GetInfoByName(DeviceKind, String),
     SetVolumeByName(DeviceKind, String, ChannelVolumes),
     SetMuteByName(DeviceKind, String, bool),
+    SetDefaultDevice(DeviceKind, String),
 }
 
 impl Connection {
@@ -223,15 +244,24 @@ impl Client {
             let introspector = connection.context.introspect();
             connection
                 .context
-                .set_subscribe_callback(Some(Box::new(move |facility, _, index| match facility {
+                .set_subscribe_callback(Some(Box::new(move |facility, op, index| match facility {
                     Some(Facility::Server) => {
                         introspector.get_server_info(Client::server_info_callback);
                     }
                     Some(Facility::Sink) => {
-                        introspector.get_sink_info_by_index(index, Client::sink_info_callback);
+                        if op == Some(SubscribeOp::Removed) {
+                            Client::request_sink_list(&introspector);
+                        } else {
+                            introspector.get_sink_info_by_index(index, Client::sink_info_callback);
+                        }
                     }
                     Some(Facility::Source) => {
-                        introspector.get_source_info_by_index(index, Client::source_info_callback);
+                        if op == Some(SubscribeOp::Removed) {
+                            Client::request_source_list(&introspector);
+                        } else {
+                            introspector
+                                .get_source_info_by_index(index, Client::source_info_callback);
+                        }
                     }
                     _ => (),
                 })));
@@ -266,6 +296,11 @@ impl Client {
                         GetDefaultDevice => {
                             introspector.get_server_info(Client::server_info_callback);
                         }
+                        ListAllDevices => {
+                            introspector.get_server_info(Client::server_info_callback);
+                            Client::request_sink_list(&introspector);
+                            Client::request_source_list(&introspector);
+                        }
                         GetInfoByName(DeviceKind::Sink, name) => {
                             introspector.get_sink_info_by_name(&name, Client::sink_info_callback);
                         }
@@ -284,6 +319,14 @@ impl Client {
                         }
                         SetMuteByName(DeviceKind::Source, name, mute) => {
                             introspector.set_source_mute_by_name(&name, mute, None);
+                        }
+                        SetDefaultDevice(DeviceKind::Sink, name) => {
+                            connection.context.set_default_sink(&name, |_| ());
+                            introspector.get_server_info(Client::server_info_callback);
+                        }
+                        SetDefaultDevice(DeviceKind::Source, name) => {
+                            connection.context.set_default_source(&name, |_| ());
+                            introspector.get_server_info(Client::server_info_callback);
                         }
                     };
                 }
@@ -345,6 +388,48 @@ impl Client {
 
             Client::send_update_event();
         }
+    }
+
+    fn request_sink_list(introspector: &pulse::context::introspect::Introspector) {
+        let mut collected: Vec<VolInfo> = Vec::new();
+        introspector.get_sink_info_list(move |res| match res {
+            ListResult::Item(info) => {
+                if let Ok(vi) = VolInfo::try_from(info) {
+                    collected.push(vi);
+                }
+            }
+            ListResult::End => {
+                let mut map = DEVICES.lock().unwrap();
+                map.retain(|(k, _), _| *k != DeviceKind::Sink);
+                for vi in collected.drain(..) {
+                    map.insert((DeviceKind::Sink, vi.name.clone()), vi);
+                }
+                drop(map);
+                Client::send_update_event();
+            }
+            ListResult::Error => {}
+        });
+    }
+
+    fn request_source_list(introspector: &pulse::context::introspect::Introspector) {
+        let mut collected: Vec<VolInfo> = Vec::new();
+        introspector.get_source_info_list(move |res| match res {
+            ListResult::Item(info) => {
+                if let Ok(vi) = VolInfo::try_from(info) {
+                    collected.push(vi);
+                }
+            }
+            ListResult::End => {
+                let mut map = DEVICES.lock().unwrap();
+                map.retain(|(k, _), _| *k != DeviceKind::Source);
+                for vi in collected.drain(..) {
+                    map.insert((DeviceKind::Source, vi.name.clone()), vi);
+                }
+                drop(map);
+                Client::send_update_event();
+            }
+            ListResult::Error => {}
+        });
     }
 
     fn send_update_event() {
@@ -480,6 +565,71 @@ impl SoundDevice for Device {
 
         Ok(())
     }
+}
+
+pub fn refresh_all_devices() -> AResult<()> {
+    Client::send(ClientRequest::ListAllDevices)
+}
+
+pub fn snapshot_devices(kind: DeviceKind) -> Vec<AudioDeviceSnapshot> {
+    let default_name = kind.default_name().into_owned();
+    let devices = DEVICES.lock().unwrap();
+    let mut out: Vec<AudioDeviceSnapshot> = devices
+        .iter()
+        .filter(|((k, _), info)| *k == kind && !(kind == DeviceKind::Source && info.is_monitor))
+        .map(|((_, name), info)| {
+            let volume_percent =
+                (info.volume.avg().0 as f32 / Volume::NORMAL.0 as f32 * 100.0).round() as u32;
+            AudioDeviceSnapshot {
+                kind,
+                name: name.clone(),
+                description: info
+                    .description
+                    .clone()
+                    .unwrap_or_else(|| name.clone()),
+                volume_percent,
+                muted: info.mute,
+                is_default: *name == default_name,
+                active_port: info.active_port.clone(),
+                form_factor: info.form_factor.clone(),
+            }
+        })
+        .collect();
+
+    out.sort_by(|a, b| {
+        b.is_default
+            .cmp(&a.is_default)
+            .then_with(|| a.description.cmp(&b.description))
+    });
+    out
+}
+
+pub fn set_device_volume_percent(kind: DeviceKind, name: String, percent: u32) -> AResult<()> {
+    let mut volumes = {
+        let devices = DEVICES.lock().unwrap();
+        devices
+            .get(&(kind, name.clone()))
+            .map(|info| info.volume)
+            .context("Audio device not found")?
+    };
+
+    let target = min(
+        (percent as f32 * Volume::NORMAL.0 as f32 / 100.0).round() as u32,
+        Volume::MAX.0,
+    );
+    for vol in volumes.get_mut().iter_mut() {
+        vol.0 = target;
+    }
+
+    Client::send(ClientRequest::SetVolumeByName(kind, name, volumes))
+}
+
+pub fn set_device_mute(kind: DeviceKind, name: String, mute: bool) -> AResult<()> {
+    Client::send(ClientRequest::SetMuteByName(kind, name, mute))
+}
+
+pub fn set_default_device(kind: DeviceKind, name: String) -> AResult<()> {
+    Client::send(ClientRequest::SetDefaultDevice(kind, name))
 }
 
 /// Thread safe [`Mainloop`] waker.

@@ -14,8 +14,9 @@ tracing = "0.1.37"
 regex = "1"
 chrono = "0.4"
 
-gtk-layer-shell = "0.8.2"
+gtk-layer-shell = { version = "0.8.2", features = ["v0_6"] }
 gtk = "0.18.2"
+rusqlite = { version = "0.32.1", features = ["bundled"] }
 
 async-broadcast = "0.7.1"
 async-channel = "2.1.1"

@@ -83,6 +83,7 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
             .vexpand(false)
             .hexpand(true)
             .build();
+        drawing_area.add_events(EventMask::BUTTON_PRESS_MASK);
 
         let drawing_box = gtk::Box::builder().build();
 
