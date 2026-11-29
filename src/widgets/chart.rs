@@ -156,6 +156,9 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
             return;
         }
 
+        let _ = cr.save();
+        Self::clip_rounded_rect(cr, alloc_w as f64, alloc_h as f64, 5.0);
+
         cr.set_line_width(line_width);
 
         let max_column_size = columns.iter().map(|s| s.ring.size).max().unwrap_or(30);
@@ -290,14 +293,33 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
             }
             let (text_w, text_h) = layout.pixel_size();
             let x = match overlay_align {
-                OverlayAlign::Left => 2.0,
+                OverlayAlign::Left => 4.0,
                 OverlayAlign::Center => (alloc_w - text_w) as f64 / 2.0,
-                OverlayAlign::Right => (alloc_w - text_w - 2).max(0) as f64,
+                OverlayAlign::Right => (alloc_w - text_w - 4).max(0) as f64,
             };
             let y = (alloc_h - text_h) as f64 / 2.0;
 
             gtk::render_layout(&da.style_context(), cr, x, y, &layout);
         }
+
+        let _ = cr.restore();
+    }
+
+    fn clip_rounded_rect(cr: &gtk::cairo::Context, width: f64, height: f64, radius: f64) {
+        let r = radius.min(width / 2.0).min(height / 2.0).max(0.0);
+        if r <= 0.0 {
+            cr.rectangle(0.0, 0.0, width, height);
+            cr.clip();
+            return;
+        }
+        let pi = std::f64::consts::PI;
+        cr.new_sub_path();
+        cr.arc(width - r, r, r, -pi / 2.0, 0.0);
+        cr.arc(width - r, height - r, r, 0.0, pi / 2.0);
+        cr.arc(r, height - r, r, pi / 2.0, pi);
+        cr.arc(r, r, r, pi, 3.0 * pi / 2.0);
+        cr.close_path();
+        cr.clip();
     }
 
     fn scale(column: &Column<E>) -> (Vec<f64>, f64) {

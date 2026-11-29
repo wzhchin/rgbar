@@ -246,7 +246,10 @@ impl Block for PulseBlock {
                 }
             }
         });
-        let holder = EventBox::builder().child(&holder).build();
+        let holder = EventBox::builder()
+            .visible_window(false)
+            .child(&holder)
+            .build();
 
         let sender = self.dualchannel.in_sender.clone();
         holder.connect_scroll_event(move |_, v| {

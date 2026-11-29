@@ -23,7 +23,10 @@ button {
 }
 
 .chart {
-  margin: 0 2px 0 2px;
+  background-color: #d9d9d9;
+  border: 1px solid #686868;
+  border-radius: 6px;
+  margin: 0 0 0 4px;
 }
 
 /* Window Manger Part */
@@ -83,13 +86,13 @@ button {
 
 /* Block Common Config */
 .block {
-  background-color: #d9d9d9;
+  background-color: transparent;
   color: #222;
-  border: 1px solid #686868;
+  border: 1px solid transparent;
   border-radius: 6px;
-  padding: 2px 6px;
+  padding: 1px 4px;
   margin: 3px 1px;
-  min-height: 28px;
+  min-height: 30px;
 }
 
 /* NetSpeed */
@@ -159,8 +162,8 @@ button {
 }
 
 .block.block-dropdown-open {
-  background-color: #c6c6c6;
-  border-color: #404040;
+  background-color: rgba(0, 0, 0, 0.10);
+  border-color: transparent;
 }
 
 .dropdown-backdrop {
