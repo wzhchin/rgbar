@@ -9,6 +9,8 @@ use crate::prelude::*;
 
 use crate::config::{get_config, ParsedConfig};
 
+const APP_ICON_SIZE: i32 = 22;
+
 #[derive(Clone)]
 pub struct GtkIconLoader {
     cache: Rc<RefCell<HashMap<String, gtk::gdk_pixbuf::Pixbuf>>>,
@@ -89,9 +91,9 @@ impl GtkIconLoader {
                 .filter_map(|e| {
                     let svg_path = PathBuf::new().join(e).join(format!("{}.svg", alias));
                     if svg_path.exists() {
-                        read_to_string(svg_path)
-                            .ok()
-                            .and_then(|e| load_svg_into_pixbuf(&e, 22, 22).ok())
+                        read_to_string(svg_path).ok().and_then(|e| {
+                            load_svg_into_pixbuf(&e, APP_ICON_SIZE, APP_ICON_SIZE).ok()
+                        })
                     } else {
                         None
                     }
@@ -114,8 +116,9 @@ impl GtkIconLoader {
 
 fn load_from_icon_theme(name: &str) -> Option<Pixbuf> {
     gtk::IconTheme::default().and_then(|theme| {
+        // The bar draws these icons on a surface with a 2× device scale.
         theme
-            .load_icon(name, 44, gtk::IconLookupFlags::empty())
+            .load_icon(name, APP_ICON_SIZE * 2, gtk::IconLookupFlags::FORCE_SIZE)
             .ok()
             .flatten()
     })
