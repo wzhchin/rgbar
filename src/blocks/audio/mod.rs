@@ -193,7 +193,7 @@ impl Block for PulseBlock {
             .orientation(gtk::Orientation::Horizontal)
             .build();
 
-        let volume = gtk::Label::builder().xalign(1.0).build();
+        let volume = gtk::Label::builder().build();
         volume.style_context().add_class("audio-label");
         let headphone_icon = gtk_icon_loader::load_fixed_status_image(StatusName::Headphone);
         let headset_icon = gtk_icon_loader::load_fixed_status_image(StatusName::Headset);

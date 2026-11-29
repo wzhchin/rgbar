@@ -95,14 +95,11 @@ button {
 /* NetSpeed */
 .netspeed-chart {
   font-size: 10px;
-  font-weight: 500;
-  color: #1e1e1e;
 }
 
 /* Audio */
 .audio-label {
-  padding-left: 4px;
-  min-width: 36px;
+  padding-left: 2px;
 }
 
 /* Battery */
@@ -120,8 +117,19 @@ button {
 .cpu-chart,
 .mem-chart {
   font-size: 12px;
+}
+
+.netspeed-chart,
+.cpu-chart,
+.mem-chart {
   font-weight: 500;
-  color: #1e1e1e;
+  color: #141414;
+  text-shadow:
+    -1px 0 1px rgba(217, 217, 217, 0.95),
+     1px 0 1px rgba(217, 217, 217, 0.95),
+     0 -1px 1px rgba(217, 217, 217, 0.95),
+     0  1px 1px rgba(217, 217, 217, 0.95),
+     0  0   3px rgba(217, 217, 217, 0.92);
 }
 
 /* Temp Monitor */

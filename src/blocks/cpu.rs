@@ -6,7 +6,7 @@ use crate::prelude::*;
 use crate::util::gtk_icon_loader::StatusName;
 use crate::{
     util::fileutil,
-    widgets::chart::{Chart, Column, OverlayBackdrop},
+    widgets::chart::{Chart, Column, OverlayAlign},
 };
 use crate::{util::gtk_icon_loader, window::WidgetShareInfo};
 
@@ -85,14 +85,14 @@ impl Block for CpuBlock {
 
         let icon = gtk_icon_loader::load_fixed_status_image(StatusName::CPU);
 
-        let user_column = Column::new("cpu_user", 100., 50, RGBA::new(0.72, 0.30, 0.16, 0.50));
-        let system_column = Column::new("cpu_system", 100., 50, RGBA::new(0.68, 0.14, 0.14, 0.58));
+        let user_column = Column::new("cpu_user", 100., 50, RGBA::new(0.76, 0.30, 0.14, 0.34));
+        let system_column = Column::new("cpu_system", 100., 50, RGBA::new(0.72, 0.14, 0.14, 0.42));
 
         let chart = Chart::builder()
-            .with_width(48)
-            .with_line_width(1.)
+            .with_width(60)
+            .with_line_width(1.2)
             .with_class("cpu-chart")
-            .with_overlay_backdrop(OverlayBackdrop::Pill)
+            .with_overlay_align(OverlayAlign::Left)
             .with_columns(system_column.clone())
             .with_columns(user_column.clone());
         chart.draw_in_seconds(2);

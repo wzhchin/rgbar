@@ -6,7 +6,7 @@ use regex::Regex;
 
 use crate::util::gtk_icon_loader::StatusName;
 use crate::util::{fileutil, gtk_icon_loader};
-use crate::widgets::chart::{BaselineType, Chart, Column, OverlayAlign, OverlayBackdrop};
+use crate::widgets::chart::{BaselineType, Chart, Column, OverlayAlign};
 use crate::window::WidgetShareInfo;
 
 use super::Block;
@@ -152,21 +152,21 @@ impl Block for NetspeedBlock {
 
         let icon = gtk_icon_loader::load_fixed_status_image(StatusName::WIFI);
 
-        let up_color = RGBA::new(0.66, 0.42, 0.12, 0.52);
-        let down_color = RGBA::new(0.16, 0.48, 0.34, 0.52);
+        let up_color = RGBA::new(0.70, 0.42, 0.10, 0.36);
+        let down_color = RGBA::new(0.14, 0.50, 0.34, 0.36);
         let up_columns = Column::new("up", 2_000_000.0, 60, up_color)
             .with_baseline(BaselineType::FixedPercent(0.5))
-            .with_height_percent(0.50);
+            .with_height_percent(0.48);
         let down_columns = Column::new("down", 2_000_000.0, 60, down_color)
             .with_baseline(BaselineType::FixedPercent(0.48))
-            .with_height_percent(-0.45);
+            .with_height_percent(-0.46);
 
         let chart = Chart::builder()
-            .with_line_width(1.0)
-            .with_width(68)
+            .with_line_width(1.2)
+            .with_width(82)
             .with_class("netspeed-chart")
-            .with_overlay_align(OverlayAlign::Right)
-            .with_overlay_backdrop(OverlayBackdrop::RightFade)
+            .with_overlay_align(OverlayAlign::Left)
+            .with_overlay_line_spacing(-2)
             .with_columns(down_columns.clone())
             .with_columns(up_columns.clone());
 

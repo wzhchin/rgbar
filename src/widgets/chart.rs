@@ -59,16 +59,11 @@ impl<E: Into<f64> + Clone> Column<E> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum OverlayAlign {
+    Left,
     Center,
     Right,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum OverlayBackdrop {
-    None,
-    Pill,
-    RightFade,
 }
 
 pub struct Chart<E: Into<f64> + Clone> {
@@ -79,7 +74,7 @@ pub struct Chart<E: Into<f64> + Clone> {
     columns: Vec<Column<E>>,
     overlay_text: Rc<RefCell<Option<String>>>,
     overlay_align: OverlayAlign,
-    overlay_backdrop: OverlayBackdrop,
+    overlay_line_spacing: Option<i32>,
 }
 
 impl<E: Into<f64> + Clone + 'static> Chart<E> {
@@ -101,8 +96,8 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
             drawing_box,
             columns: vec![],
             overlay_text: Rc::new(RefCell::new(None)),
-            overlay_align: OverlayAlign::Center,
-            overlay_backdrop: OverlayBackdrop::None,
+            overlay_align: OverlayAlign::Left,
+            overlay_line_spacing: None,
         }
     }
 
@@ -111,7 +106,7 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
         let line_width = self.line_width;
         let overlay_text = self.overlay_text.clone();
         let overlay_align = self.overlay_align;
-        let overlay_backdrop = self.overlay_backdrop;
+        let overlay_line_spacing = self.overlay_line_spacing;
         self.drawing_area.connect_draw(clone!(
             @strong columns,
             @strong line_width,
@@ -122,7 +117,7 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
                     line_width,
                     overlay_text.borrow().as_deref(),
                     overlay_align,
-                    overlay_backdrop,
+                    overlay_line_spacing,
                     da,
                     cr,
                 );
@@ -148,7 +143,7 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
         line_width: f64,
         overlay_text: Option<&str>,
         overlay_align: OverlayAlign,
-        overlay_backdrop: OverlayBackdrop,
+        overlay_line_spacing: Option<i32>,
         da: &DrawingArea,
         cr: &gtk::cairo::Context,
     ) {
@@ -156,13 +151,17 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
 
         let alloc_w = alloc.width();
         let alloc_h = alloc.height();
+        if alloc_w <= 0 || alloc_h <= 0 {
+            return;
+        }
 
         cr.set_line_width(line_width);
 
         let max_column_size = columns.iter().map(|s| s.ring.size).max().unwrap_or(30);
-        let interval = 1.0 / ((max_column_size - 2) as f64);
+        let interval = 1.0 / (max_column_size.saturating_sub(1).max(1) as f64);
 
-        let mut sum_heights_percent = vec![0.; alloc_w as usize + 2];
+        let max_x_idx = alloc_w as usize;
+        let mut sum_heights_percent = vec![0.; max_x_idx + 1];
         let mut curx;
 
         let mut prev_alloc_ys: Option<Vec<(f64, f64)>> = None;
@@ -182,9 +181,10 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
             for (i, yt) in ys.iter().enumerate() {
                 // get x and y
                 let alloc_x = i as f64 * interval * alloc_w as f64;
+                let alloc_x_idx = (alloc_x as usize).min(max_x_idx);
                 let base_percent = match column.baseline_type {
                     BaselineType::FixedPercent(base) => base,
-                    BaselineType::Upon => sum_heights_percent[alloc_x as usize],
+                    BaselineType::Upon => sum_heights_percent[alloc_x_idx],
                 };
 
                 let y_percent = base_percent + yt * column.height_percent;
@@ -194,12 +194,12 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
                     let last_x = curx;
                     let last_y = sum_heights_percent[last_x];
 
-                    let step = if alloc_x as usize - curx > 0 {
+                    let step = if alloc_x_idx > curx {
                         (y_percent - last_y) / (alloc_x - curx as f64)
                     } else {
                         0.
                     };
-                    for x in last_x..=(alloc_x as usize) {
+                    for x in last_x..=alloc_x_idx {
                         sum_heights_percent[x] = last_y + (x - last_x) as f64 * step;
                         curx = x;
                     }
@@ -221,7 +221,7 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
                 }
             }
 
-            let stroke_alpha = (column.color.alpha() * 1.7).clamp(0.75, 0.92);
+            let stroke_alpha = (column.color.alpha() * 2.4).clamp(0.85, 0.95);
             cr.set_source_rgba(
                 column.color.red(),
                 column.color.green(),
@@ -277,49 +277,23 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
         }
 
         if let Some(text) = overlay_text {
-            const BG_R: f64 = 0.851;
-            const BG_G: f64 = 0.851;
-            const BG_B: f64 = 0.851;
-
             let layout = da.create_pango_layout(Some(text));
             let pango_align = match overlay_align {
+                OverlayAlign::Left => gtk::pango::Alignment::Left,
                 OverlayAlign::Center => gtk::pango::Alignment::Center,
                 OverlayAlign::Right => gtk::pango::Alignment::Right,
             };
             layout.set_alignment(pango_align);
+            if let Some(spacing) = overlay_line_spacing {
+                layout.set_spacing(spacing * gtk::pango::SCALE);
+            }
             let (text_w, text_h) = layout.pixel_size();
             let x = match overlay_align {
+                OverlayAlign::Left => 2.0,
                 OverlayAlign::Center => (alloc_w - text_w) as f64 / 2.0,
                 OverlayAlign::Right => (alloc_w - text_w - 2).max(0) as f64,
             };
             let y = (alloc_h - text_h) as f64 / 2.0;
-
-            match overlay_backdrop {
-                OverlayBackdrop::None => {}
-                OverlayBackdrop::Pill => {
-                    let pad_x = 2.5;
-                    let pad_y = 0.5;
-                    let rx = (x - pad_x).max(0.0);
-                    let ry = (y - pad_y).max(0.0);
-                    let rw = (text_w as f64 + pad_x * 2.0).min(alloc_w as f64 - rx);
-                    let rh = (text_h as f64 + pad_y * 2.0).min(alloc_h as f64 - ry);
-                    let radius = 3.0_f64.min(rh / 2.0).min(rw / 2.0);
-
-                    draw_rounded_rect(cr, rx, ry, rw, rh, radius);
-                    cr.set_source_rgba(BG_R, BG_G, BG_B, 0.78);
-                    cr.fill().unwrap();
-                }
-                OverlayBackdrop::RightFade => {
-                    let fade_start = (x - 10.0).max(0.0);
-                    let fade_end = (x + 4.0).min(alloc_w as f64);
-                    let grad = gtk::cairo::LinearGradient::new(fade_start, 0.0, fade_end, 0.0);
-                    grad.add_color_stop_rgba(0.0, BG_R, BG_G, BG_B, 0.0);
-                    grad.add_color_stop_rgba(1.0, BG_R, BG_G, BG_B, 0.84);
-                    cr.set_source(&grad).unwrap();
-                    cr.rectangle(fade_start, 0.0, alloc_w as f64 - fade_start, alloc_h as f64);
-                    cr.fill().unwrap();
-                }
-            }
 
             gtk::render_layout(&da.style_context(), cr, x, y, &layout);
         }
@@ -370,8 +344,8 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
         self
     }
 
-    pub fn with_overlay_backdrop(mut self, backdrop: OverlayBackdrop) -> Self {
-        self.overlay_backdrop = backdrop;
+    pub fn with_overlay_line_spacing(mut self, spacing_px: i32) -> Self {
+        self.overlay_line_spacing = Some(spacing_px);
 
         self
     }
@@ -394,14 +368,4 @@ impl<E: Into<f64> + Clone + 'static> Chart<E> {
     pub(crate) fn builder() -> Self {
         Self::new()
     }
-}
-
-fn draw_rounded_rect(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
-    let pi = std::f64::consts::PI;
-    cr.new_sub_path();
-    cr.arc(x + w - r, y + r, r, -pi / 2.0, 0.0);
-    cr.arc(x + w - r, y + h - r, r, 0.0, pi / 2.0);
-    cr.arc(x + r, y + h - r, r, pi / 2.0, pi);
-    cr.arc(x + r, y + r, r, pi, 3.0 * pi / 2.0);
-    cr.close_path();
 }

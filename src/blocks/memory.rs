@@ -10,7 +10,7 @@ use human_bytes::human_bytes;
 use crate::window::WidgetShareInfo;
 use crate::util::gtk_icon_loader::StatusName;
 use crate::util::{fileutil, gtk_icon_loader};
-use crate::widgets::chart::{Chart, Column, OverlayBackdrop};
+use crate::widgets::chart::{Chart, Column, OverlayAlign};
 
 use super::Block;
 
@@ -83,12 +83,12 @@ impl Block for MemoryBlock {
 
         let mut receiver = self.dualchannel.get_out_receiver();
 
-        let mem_columns = Column::new("mem", 100.0, 30, RGBA::new(0.22, 0.36, 0.52, 0.52));
+        let mem_columns = Column::new("mem", 100.0, 30, RGBA::new(0.20, 0.38, 0.56, 0.34));
         let chart = Chart::builder()
-            .with_width(42)
-            .with_line_width(1.0)
+            .with_width(54)
+            .with_line_width(1.2)
             .with_class("mem-chart")
-            .with_overlay_backdrop(OverlayBackdrop::Pill)
+            .with_overlay_align(OverlayAlign::Left)
             .with_columns(mem_columns.clone());
         chart.draw_in_seconds(1);
 
