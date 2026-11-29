@@ -21,7 +21,7 @@ source=("$pkgname-$pkgver.tar.gz")
 sha256sums=('SKIP')
 
 # Extra Cargo features, comma-separated. Use chinese for the lunar calendar.
-_features=
+_features="chinese"
 
 _cargoenv() {
     export RUSTUP_TOOLCHAIN=stable

@@ -29,23 +29,6 @@ SUBMODULE   := lib/chin-tools/crates/chin-tools/Cargo.toml
 
 .PHONY: help all fetch build install install-bin uninstall check clean dist package srcinfo submodule
 
-help:
-	@printf '%s\n' \
-	  'Targets:' \
-	  '  help       Show this help (default)' \
-	  '  build      Build release binary' \
-	  '  fetch      Fetch Cargo deps (makepkg prepare)' \
-	  '  install    Install to DESTDIR/PREFIX (default PREFIX=/usr)' \
-	  '  uninstall  Remove installed binary' \
-	  '  check      Not runnable (#![no_main] bin; cargo test starts GTK)' \
-	  '  dist       Source tarball including chin-tools submodule' \
-	  '  package    dist + makepkg in packaging/' \
-	  '  srcinfo    Regenerate packaging/.SRCINFO' \
-	  '  clean      cargo clean and packaging artifacts' \
-	  '' \
-	  'Variables:' \
-	  '  PREFIX=$(PREFIX)  DESTDIR=$(DESTDIR)  FEATURES=$(FEATURES)' \
-	  '  CARGOFLAGS=$(CARGOFLAGS)'
 
 all: build
 
