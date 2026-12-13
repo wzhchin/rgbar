@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use chin_tools::AResult;
 #[cfg(feature = "chinese")]
-use chinese_lunisolar_calendar::LunisolarDate;
+use lunar_lite::{solar_to_lunar, SolarDate};
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Timelike};
 
 use crate::datahodler::channel::DualChannel;
@@ -127,9 +127,13 @@ fn shift_month(year: i32, month: u32, delta: i32) -> (i32, u32) {
 
 #[cfg(feature = "chinese")]
 fn format_lunar_date(date: NaiveDate) -> Option<String> {
-    let lunar = LunisolarDate::from_date(date).ok()?;
-    let month = lunar.to_lunar_month();
-    let leap = if month.is_leap_month() {
+    let lunar = solar_to_lunar(SolarDate {
+        year: date.year(),
+        month: date.month() as u8,
+        day: date.day() as u8,
+    })
+    .ok()?;
+    let leap = if lunar.is_leap_month {
         " (leap month)"
     } else {
         ""
@@ -137,9 +141,7 @@ fn format_lunar_date(date: NaiveDate) -> Option<String> {
 
     Some(format!(
         "Lunar {}-{:02}-{:02}{leap}",
-        lunar.to_lunisolar_year().to_u16(),
-        month.to_u8(),
-        lunar.to_lunar_day().to_u8()
+        lunar.year, lunar.month, lunar.day
     ))
 }
 
@@ -550,6 +552,13 @@ mod tests {
             Some("Lunar 2024-01-01")
         );
         assert!(format_date_meta(leap_month, new_year).ends_with("Lunar 2023-02-01 (leap month)"));
+
+        // Hong Kong Observatory: 2089-09-04 is the first day of the eighth month
+        let mid_autumn_month = NaiveDate::from_ymd_opt(2089, 9, 4).unwrap();
+        assert_eq!(
+            format_lunar_date(mid_autumn_month).as_deref(),
+            Some("Lunar 2089-08-01")
+        );
     }
 
     #[test]
