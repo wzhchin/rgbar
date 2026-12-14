@@ -1,7 +1,11 @@
 # Maintainer: chin
 
 pkgname=rgbar
-pkgver=0.1.0
+# --version prints <Cargo.toml version>.r<short git rev>. pkgver cannot contain a hyphen.
+_repo_root="$(cd "${startdir}/.." && pwd)"
+_basever="$(sed -n 's/^version = "\([^"]*\)".*/\1/p' "${_repo_root}/Cargo.toml" | head -n 1)"
+_rev="$(git -C "${_repo_root}" rev-parse --short HEAD 2>/dev/null || printf unknown)"
+pkgver="${_basever}.r${_rev}"
 pkgrel=1
 pkgdesc="System status bar for niri (GTK 3)"
 arch=('x86_64')
@@ -17,39 +21,32 @@ optdepends=(
 )
 options=('!debug' '!lto')
 install=rgbar.install
-source=("$pkgname-$pkgver.tar.gz")
-noextract=("${source[0]}")
-sha256sums=('SKIP')
+source=()
+sha256sums=()
 
 # Extra Cargo features, comma-separated. Use chinese for the lunar calendar.
 _features="chinese"
 
-_cargoenv() {
-    export RUSTUP_TOOLCHAIN=stable
-    export CARGO_HOME="$srcdir/cargo-home"
-    export CARGO_TARGET_DIR="$srcdir/target"
-    export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix ${srcdir}=/"
-}
-
-prepare() {
-    _cargoenv
-    local source_dir="$pkgname-$pkgver"
-    cd "$srcdir"
-    # Replace the extracted sources while keeping the sibling Cargo caches.
-    rm -rf -- "$source_dir"
-    bsdtar -xf "${source[0]}"
-    cd "$source_dir"
-    make fetch
+# Cargo's target dir comes from CARGO_TARGET_DIR or Cargo's config.
+cargo_target_dir() {
+    local manifest=$1 meta dir
+    meta="$(cargo metadata --locked --no-deps --offline --format-version 1 \
+        --manifest-path "${manifest}")"
+    dir="$(printf '%s\n' "${meta}" | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')"
+    if [[ -z ${dir} ]]; then
+        printf 'cargo metadata did not report a target directory\n' >&2
+        return 1
+    fi
+    printf '%s\n' "${dir}"
 }
 
 build() {
-    _cargoenv
-    cd "$pkgname-$pkgver"
-    make build PREFIX=/usr CARGOFLAGS="--frozen --release" FEATURES="$_features"
+    cargo build --locked --release --manifest-path "${_repo_root}/Cargo.toml" \
+        --features "${_features}"
 }
 
 package() {
-    _cargoenv
-    cd "$pkgname-$pkgver"
-    make DESTDIR="$pkgdir" PREFIX=/usr CARGOFLAGS="--frozen --release" FEATURES="$_features" install-bin
+    local target_dir
+    target_dir="$(cargo_target_dir "${_repo_root}/Cargo.toml")"
+    install -Dm755 "${target_dir}/release/rgbar" "${pkgdir}/usr/bin/rgbar"
 }

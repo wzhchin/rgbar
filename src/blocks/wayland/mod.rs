@@ -3,7 +3,7 @@ pub mod workspace_widget;
 
 use std::time::Duration;
 
-use chin_wayland_utils::{WLCompositor, WLCompositorBehavier, WLEvent};
+use chin_wayland_utils::{WLCompositor, WLCompositorBehavier, WLEvent, WLWindow, WLWorkspace};
 
 use crate::blocks::wayland::window_widget::WindowContainer;
 use crate::blocks::wayland::workspace_widget::WorkspaceContainer;
@@ -31,10 +31,22 @@ fn emit_wl_events(sender: &MSender<OutEvent>, comp: &WLCompositor, events: Vec<W
     }
     if dropped {
         log::warn!("wayland event overflow; sending compositor snapshot");
-        for ele in comp.snapshot_events() {
-            if let Err(e) = sender.send(OutEvent::WLEvent(ele)) {
+        send_snapshot(sender, comp);
+    }
+}
+
+fn send_snapshot(sender: &MSender<OutEvent>, comp: &WLCompositor) {
+    match (comp.fetch_all_workspaces(), comp.fetch_all_windows()) {
+        (Ok(workspaces), Ok(windows)) => {
+            if let Err(e) = sender.send(OutEvent::Snapshot {
+                workspaces,
+                windows,
+            }) {
                 log::error!("unable to send snapshot: {e}");
             }
+        }
+        (Err(e), _) | (_, Err(e)) => {
+            log::error!("unable to read compositor snapshot: {e}");
         }
     }
 }
@@ -42,6 +54,10 @@ fn emit_wl_events(sender: &MSender<OutEvent>, comp: &WLCompositor, events: Vec<W
 #[derive(Clone)]
 pub enum OutEvent {
     WLEvent(WLEvent),
+    Snapshot {
+        workspaces: Vec<WLWorkspace>,
+        windows: Vec<WLWindow>,
+    },
 }
 
 #[derive(Clone)]
@@ -118,6 +134,16 @@ impl Block for WaylandBlock {
                 match receiver.recv().await {
                     Ok(msg) => {
                         match msg {
+                            OutEvent::Snapshot {
+                                workspaces,
+                                windows,
+                            } => {
+                                workspace_container.on_workspaces_replace(&workspaces);
+                                for workspace in &workspaces {
+                                    window_container.on_workspace_change(workspace);
+                                }
+                                window_container.on_windows_replace(&windows);
+                            }
                             OutEvent::WLEvent(event) => {
                                 log::debug!("Receive wm event: {:?}", event);
 
@@ -129,20 +155,11 @@ impl Block for WaylandBlock {
                                         workspace_container.on_workspace_overwrite(&workspace);
                                         window_container.on_workspace_change(&workspace);
                                     }
-                                    WLEvent::WorkspacesReplace(workspaces) => {
-                                        workspace_container.on_workspaces_replace(&workspaces);
-                                        for workspace in &workspaces {
-                                            window_container.on_workspace_change(workspace);
-                                        }
-                                    }
                                     WLEvent::WindowDelete(id) => {
                                         window_container.on_window_delete(&id);
                                     }
                                     WLEvent::WindowOverwrite(window) => {
                                         window_container.on_window_overwrite(&window);
-                                    }
-                                    WLEvent::WindowsReplace(windows) => {
-                                        window_container.on_windows_replace(&windows);
                                     }
                                     WLEvent::MonitorDelete(_) => {}
                                     WLEvent::MonitorOverwrite(_) => {}

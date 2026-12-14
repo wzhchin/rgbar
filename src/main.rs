@@ -17,9 +17,27 @@ use config::set_config;
 use log::info;
 use tracing_subscriber::EnvFilter;
 
+const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), ".r", env!("RGBAR_GIT_REV"));
+
+/// `no_main` skips the Rust start routine, so `std::env::args()` is unset.
+fn version_requested() -> bool {
+    let Ok(bytes) = std::fs::read("/proc/self/cmdline") else {
+        return false;
+    };
+    bytes
+        .split(|byte| *byte == 0)
+        .skip(1)
+        .any(|arg| arg == b"--version" || arg == b"-V")
+}
+
 /// Called upon application startup.
 #[cfg_attr(not(test), no_mangle)]
 fn main() -> EResult {
+    if version_requested() {
+        println!("rgbar {VERSION}");
+        return Ok(());
+    }
+
     tracing_subscriber::fmt()
         .with_line_number(true)
         .with_target(true)
@@ -28,6 +46,7 @@ fn main() -> EResult {
 
     set_config()?;
 
+    info!("rgbar {VERSION}");
     info!("Building application...");
 
     let application = gtk::Application::new(None, ApplicationFlags::default());

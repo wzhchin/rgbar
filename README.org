@@ -16,28 +16,28 @@ A system status bar for niri by Rust and Gtk-3.
 * Build
   #+begin_src shell
   git submodule update --init --recursive
-  make build
-  sudo make install          # PREFIX=/usr, DESTDIR supported
+  make run
   #+end_src
 
-  =make help= lists targets.
+  =rgbar --version= prints the Cargo.toml version plus the short git revision,
+  for example =0.1.0.r603a1b2=. The Arch package uses the same string.
 
-  Extra Cargo features:
+  Lunar calendar:
   #+begin_src shell
-  make build FEATURES=chinese
+  cargo run --locked --features chinese
   #+end_src
-
-  Without Make: =cargo run= or =cargo install --path .=
 
 * Package (Arch Linux)
   #+begin_src shell
-  make package               # source tarball (submodule included) + makepkg
-  sudo pacman -U packaging/rgbar-*.pkg.tar.zst
+  make package-linux
+  sudo pacman -U target/package/rgbar-*.pkg.tar.zst
   #+end_src
 
-  PKGBUILD is in =packaging/= so =makepkg= does not clobber =src/=. Do not run =makepkg= from the repo root.
+  =makepkg= builds this checkout directly. PKGBUILD is in =packaging/= so the
+  package files land in =target/package/=.
 
-  To enable the lunar calendar, set =_features= to =chinese= in =packaging/PKGBUILD=, then run =make package=.
+  The lunar calendar feature is =_features= in =packaging/PKGBUILD=. It is
+  =chinese= unless that line is changed.
 
 
 * Credits
